@@ -1,13 +1,15 @@
 // Бутылка и вода движутся в вертикальной плоскости. В формулах используются единицы СИ.
 // В полёте метод Ритца описывает течение тремя полями скорости без сжатия жидкости.
 // Материальные точки переносят массу и позволяют восстановить свободную поверхность.
-// В момент первого контакта со столом переходим к семи продольным полосам по умолчанию.
-// Полоса — часть сечения, в которой вода после удара движется вдоль оси бутылки.
-// Порция — непрерывный отрезок воды в полосе. При столкновении порции сливаются.
-// Через дно и крышку вода передаёт корпусу импульс и меняет его вращение.
+// В момент первого контакта со столом те же точки становятся частицами воды: у каждой
+// своё двумерное положение и своя скорость. Частицы сохраняют объём и отталкиваются
+// друг от друга и от четырёх стенок (решатель — water.js). Через стенки вода передаёт
+// корпусу импульс и меняет его вращение.
 // Объём задаётся в мл, размеры профиля в мм, углы выпуска в градусах.
 "use strict";
 const Flip = (() => {
+  // В браузере water.js подключён отдельным <script>, в Node загружаем модуль.
+  const Water = typeof FlipWater === "undefined" ? require("./water.js") : FlipWater;
   const g = 9.81,
     rad = Math.PI / 180;
   // Порог стойки проверяем одновременно для корпуса и жидкости, без выдержки по времени.
@@ -16,16 +18,12 @@ const Flip = (() => {
     heightErr: 0.001,
     spin: 0.25,
     speed: 0.03,
-    waterGap: 0.001,
     waterSpeed: 0.05,
   };
   const CONTACT = {
     searchHeight: 0.133, // м, выше этой отметки ни одна вершина не достигает стола
     tableGap: 2e-6, // м
-    waterGap: 1e-8, // м, допуск для объединения порций
     minBounceSpeed: 0.18, // м/с, подавление дребезга
-    impulseTolerance: 1e-8, // Н·с
-    iterations: 32,
     bisections: 16,
     tippingAngle: Math.PI / 3,
   };
@@ -120,8 +118,7 @@ const Flip = (() => {
     nx: 7,
     eps: 0.002,
   };
-  const vec = (n) => new Float64Array(n),
-    clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+  const vec = (n) => new Float64Array(n);
   const wrap = (x) => Math.atan2(Math.sin(x), Math.cos(x));
   // Обращаем цифры индекса в заданном основании для равномерного покрытия интервала.
   function halton(index, base) {
@@ -202,8 +199,8 @@ const Flip = (() => {
   // H, A, R — высота, полувысота и радиус расчётной полости, zb — высота её центра.
   // f — доля заполнения, M — полная масса, mb и m — массы корпуса и воды.
   // m0, J0 — масса и инерция жёсткой части (при полном заполнении включают воду).
-  // lanes — полосы с порциями, ends — порции, касающиеся дна или крышки.
-  // X, Y, th — координаты центра корпуса и угол. S, I — моменты массы относительно него.
+  // water — частицы воды после первого касания, body — корпус в мировых осях.
+  // X, Y, th — координаты центра корпуса и угол.
   // nx, nz — число элементов поперёк и вдоль слоя воды, dm — масса одного элемента.
   // B — базис скоростей, Q — матрица инерции, rhs — правая часть системы.
 
@@ -356,15 +353,25 @@ const Flip = (() => {
       solve(Q, rhs);
     }
     function snapshot() {
+      // Положения в осях бутылки: в полёте — точки течения, после удара — частицы
+      // в том же порядке.
+      let px = mx,
+        pz = mz;
+      if (bulk) {
+        water.localize(body);
+        px = vec(n);
+        pz = vec(n);
+        for (let k = 0; k < n; k++) {
+          px[origin[k]] = water.lx[k];
+          pz[origin[k]] = water.lz[k];
+        }
+      }
       let x = 0,
         z = 0;
-      if (bulk) {
-        z = S;
-      } else
-        for (let i = 0; i < n; i++) {
-          x += dm * mx[i];
-          z += dm * mz[i];
-        }
+      for (let i = 0; i < n; i++) {
+        x += dm * px[i];
+        z += dm * pz[i];
+      }
       const xc = X + (c * x - s * z) / M,
         yc = Y + (s * x + c * z) / M;
       if (!hit)
@@ -382,11 +389,10 @@ const Flip = (() => {
         yc,
         z: zb + z / M,
         zw: wet ? zb + z / m : zb,
-        mx: bulk ? null : mx.slice(),
-        mz: bulk ? null : mz.slice(),
+        mx: px.slice(),
+        mz: pz.slice(),
         impulse,
         waterJ,
-        lanes: bulk ? lanes.map((l) => l.map((a) => [a.z, a.size])) : null,
       });
     }
     // ── Первый контакт ──
@@ -400,350 +406,185 @@ const Flip = (() => {
         const x = z ? side * r * 0.001 : side === 1 ? right : -left;
         vertices.push([x, z * 0.001 - zb, z]);
       }
-    const contacts = vertices.map(() => ({ jn: vec(N), jt: vec(N) })),
+    const contacts = vertices.map(() => ({ x: 0, y: 0, pn: 0, pt: 0, target: 0, kn: 0, kt: 0 })),
       active = [];
-    // ── Переход к полосам ──
-    const lanes = [],
-      ends = [],
-      cloud = [];
-    let bulk = false,
+    // ── Переход к частицам ──
+    let water = null,
+      body = null,
+      bulk = false,
       remap = 0,
       shift = 0,
-      vx0 = 0,
-      vz0 = 0,
-      W = 0,
-      S = 0,
-      I = 0,
-      det = 0;
-    function inertia() {
-      S = 0;
-      I = J0;
-      for (const lane of lanes)
-        for (const a of lane) {
-          S += a.mass * a.z;
-          I += a.mass * (a.z * a.z + (a.size * a.size) / 12);
-        }
-      det = M * I - S * S;
-    }
-    function remesh() {
+      waterJ = 0,
+      origin = null;
+    // Точки полёта становятся частицами со скоростями полей, поэтому импульс и момент
+    // импульса сохраняются; затем relaxAll раздвигает сбившиеся точки, не меняя их.
+    // Добавка eps к инерции мод уходит.
+    function release() {
       const old = energy();
-      let px = mb * q[0],
-        pz = mb * q[1],
-        L = Jb * q[2],
-        cmx = 0,
-        cmz = 0;
-      for (let i = 0; i < n; i++) {
-        const x = mx[i],
+      water = Water.create({
+        n,
+        dm,
+        mb: m0,
+        jb: J0,
+        R,
+        A,
+        area: 2 * R * H * f,
+        config: params.water,
+      });
+      body = {
+        x: X,
+        y: Y,
+        th,
+        vx: c * q[0] - s * q[1],
+        vy: s * q[0] + c * q[1],
+        w: q[2],
+      };
+      // Порядок обхода связей: от дна, а поперёк — по направлению вращения, чтобы
+      // зеркальный бросок считался зеркально.
+      const turn = q[2] < 0 ? -1 : 1;
+      origin = Array.from({ length: n }, (_, i) => i).sort(
+        (a, b) => mz[a] - mz[b] || turn * (mx[a] - mx[b]),
+      );
+      for (let k = 0; k < n; k++) {
+        const i = origin[k],
+          x = mx[i],
           z = mz[i];
         basis(x, z);
         let a = 0,
           d = 0;
         for (let j = 0; j < N; j++) {
           a += B[j] * q[j];
-          d += B[6 + j] * q[j];
+          d += B[N + j] * q[j];
         }
-        cloud.push({ x, z, a, d, mass: dm, size: (H * f) / nz });
-        px += dm * a;
-        pz += dm * d;
-        L += dm * (x * d - z * a);
-        cmx += dm * x;
-        cmz += dm * z;
+        water.px[k] = X + c * x - s * z;
+        water.py[k] = Y + s * x + c * z;
+        water.ux[k] = c * a - s * d;
+        water.uy[k] = s * a + c * d;
       }
-      cloud.sort((a, b) => a.x - b.x);
-      let Lz = 0,
-        uz = 0;
-      for (let j = 0; j < nx; j++) {
-        const lane = cloud
-          .slice(j * nz, (j + 1) * nz)
-          .sort((a, b) => a.z - b.z);
-        lanes.push(lane);
-        const size = lane[0].size,
-          parts = [];
-        // Изотоническая регрессия сохраняет порядок порций и минимизирует сдвиг их центров.
-        for (let l = 0; l < nz; l++) {
-          const a = lane[l];
-          a.x = ((2 * j + 1) / nx - 1) * R;
-          let mean = a.z - size * (l + 0.5),
-            count = 1;
-          while (parts.length && parts.at(-1).mean > mean) {
-            const last = parts.pop();
-            mean =
-              (last.mean * last.count + mean * count) / (last.count + count);
-            count += last.count;
-          }
-          parts.push({ mean, count });
-        }
-        let l = 0;
-        for (const part of parts)
-          for (let i = 0; i < part.count; i++) {
-            const a = lane[l];
-            a.z = clamp(part.mean, -A, A - H * f) + size * (l + 0.5);
-            l++;
-            Lz += dm * a.x * a.d;
-            uz += dm * a.d;
-          }
-      }
-      inertia();
-      // После переноса сохраняем момент относительно общего центра масс.
-      // Стол фиксирует высоту, поэтому компенсируем только горизонтальный сдвиг.
-      // Ограничиваем энергию относительного движения, если перенос её увеличил.
-      const spinCM = L - (cmx * pz - cmz * px) / M;
-      L = spinCM - (S * px) / M;
-      X += (c * cmx - s * (cmz - S)) / M;
-      shift = (s * cmx + c * (cmz - S)) / M;
-      vx0 = (I * px + S * (L - Lz)) / det;
-      W = (M * (L - Lz) + S * px) / det;
-      vz0 = (pz - uz) / mb;
-      let en = mb * (vx0 * vx0 + vz0 * vz0) + Jb * W * W;
-      for (const a of cloud)
-        en += dm * ((vx0 - W * a.z) ** 2 + a.d * a.d + (W * a.size) ** 2 / 12);
-      const Jcm =
-        I - (S * S) / M + cloud.reduce((r, a) => r + dm * a.x * a.x, 0);
-      const ws = spinCM / Jcm;
-      const minK = (px * px + pz * pz) / M + ws * spinCM;
-      const oldK = 2 * (old - M * g * Y - g * (s * cmx + c * cmz));
-      if (en > oldK && en > minK) {
-        const scale = Math.sqrt(Math.max(0, (oldK - minK) / (en - minK)));
-        const vs = (px + S * ws) / M;
-        vx0 = vs + scale * (vx0 - vs);
-        vz0 = pz / M + scale * (vz0 - pz / M);
-        W = ws + scale * (W - ws);
-        for (const a of cloud) {
-          const u = pz / M + ws * a.x;
-          a.d = u + scale * (a.d - u);
-        }
-      }
+      shift = water.relaxAll(body, g);
       remap = (bulkEnergy() - old) / old;
     }
     // ── Удар и посадка ──
-    function settle() {
-      // При слиянии сохраняем осевой импульс. После коррекции координат восстанавливаем вращение.
-      const px = M * vx0 - S * W,
-        L = I * W - S * vx0;
-      ends.length = 0;
-      for (const lane of lanes) {
-        let count = 0;
-        for (let j = 0; j < lane.length; j++) {
-          let a = lane[j];
-          lane[count++] = a;
-          while (count > 1) {
-            const d = lane[count - 2],
-              gap = a.z - d.z - (a.size + d.size) / 2;
-            if (
-              gap > CONTACT.waterGap ||
-              (gap > -CONTACT.waterGap && a.d > d.d)
-            )
-              break;
-            const total = d.mass + a.mass;
-            d.z = (d.z * d.mass + a.z * a.mass) / total;
-            d.d = (d.d * d.mass + a.d * a.mass) / total;
-            d.size += a.size;
-            d.mass = total;
-            count--;
-            a = d;
-          }
-        }
-        lane.length = count;
-        for (let j = 0; j < lane.length; j++) {
-          const a = lane[j],
-            lo = j
-              ? lane[j - 1].z + (lane[j - 1].size + a.size) / 2
-              : -A + a.size / 2;
-          a.z = Math.max(lo, a.z);
-        }
-        for (let j = lane.length - 1; j >= 0; j--) {
-          const a = lane[j],
-            hi =
-              j === lane.length - 1
-                ? A - a.size / 2
-                : lane[j + 1].z - (lane[j + 1].size + a.size) / 2;
-          a.z = Math.min(hi, a.z);
-          if (Math.abs(a.z) + a.size / 2 >= A - CONTACT.waterGap) {
-            a.dir = a.z < 0 ? 1 : -1;
-            a.imp = 0;
-            ends.push(a);
-          }
-        }
-      }
-      inertia();
-      vx0 = (I * px + S * L) / det;
-      W = (M * L + S * px) / det;
-    }
-    function bulkEnergy() {
-      let E = m0 * (vx0 * vx0 + vz0 * vz0) + J0 * W * W;
-      for (const lane of lanes)
-        for (const a of lane)
-          E +=
-            a.mass *
-            ((vx0 - W * a.z) ** 2 + a.d * a.d + (W * a.size) ** 2 / 12);
-      return 0.5 * E + M * g * Y + g * c * S;
-    }
-    function drift(h) {
-      // В свободно падающей системе импульс постоянен, но центр корпуса смещается относительно него.
-      const px = M * vx0 - S * W;
-      let pz = m0 * vz0,
-        L = I * W - S * vx0;
-      for (const lane of lanes)
-        for (const a of lane) {
-          pz += a.mass * a.d;
-          L += a.mass * a.x * a.d;
-        }
-      const da = h * W,
-        ct = Math.cos(da),
-        st = Math.sin(da);
-      X += h * (c * vx0 - s * vz0);
-      Y += h * (s * vx0 + c * vz0) - 0.5 * g * h * h;
-      th += da;
-      c = Math.cos(th);
-      s = Math.sin(th);
-      L += h * (vz0 * px - vx0 * pz);
-      for (const lane of lanes)
-        for (const a of lane) {
-          const vel = vx0 - W * a.z;
-          a.z += h * (a.d - vz0 - W * a.x) + 0.5 * h * h * W * W * a.z;
-          a.d = ct * a.d - st * vel;
-          L -= a.mass * a.x * a.d;
-        }
-      vz0 = ct * vz0 - st * vx0;
-      inertia();
-      const rotatedPx = ct * px + st * pz;
-      vx0 = (I * rotatedPx + S * L) / det - h * g * s;
-      W = (M * L + S * rotatedPx) / det;
-      vz0 -= h * g * c;
-      for (const lane of lanes) for (const a of lane) a.d -= h * g * c;
-    }
-    function response(out, x, z, r) {
-      out[0] = (I * x + S * r) / det;
-      out[1] = z / m0;
-      out[2] = (S * x + M * r) / det;
-      return x * out[0] + z * out[1] + r * out[2];
-    }
-    let waterJ = 0;
-    function contact() {
-      const first = !hit;
+    const bulkEnergy = () =>
+      0.5 * (m0 * (body.vx ** 2 + body.vy ** 2) + J0 * body.w ** 2) +
+      water.kinetic() +
+      g * (m0 * body.y + dm * water.heightSum());
+    // Вершины профиля у стола. Возвращает зазор самой низкой и её номер.
+    function touchTable(x0, y0, angle) {
+      const ca = Math.cos(angle),
+        sa = Math.sin(angle);
       let depth = Infinity,
         index = -1;
       active.length = 0;
-      if (Y < CONTACT.searchHeight)
+      if (y0 < CONTACT.searchHeight)
         for (let i = 0; i < vertices.length; i++) {
           const v = vertices[i],
-            x = v[0],
-            z = v[1],
-            y = s * x + c * z,
-            gap = Y + y;
+            y = sa * v[0] + ca * v[1],
+            gap = y0 + y,
+            o = contacts[i];
           if (gap < depth) {
             depth = gap;
             index = i;
           }
-          if (gap > CONTACT.tableGap) continue;
-          const o = contacts[i];
-          o.x = c * x - s * z;
+          if (gap > CONTACT.tableGap) {
+            o.pn = o.pt = 0;
+            continue;
+          }
+          o.x = ca * v[0] - sa * v[1];
           o.y = y;
-          o.pn = o.pt = 0;
           active.push(o);
         }
-      if (first) {
-        if (depth > 0) return;
-        hit = {
-          t,
-          th,
-          w: q[2],
-          angle: wrap(th),
-          base: vertices[index][2] === 0,
-          turns: Math.round(th / (2 * Math.PI)),
-          vy: s * q[0] + c * q[1],
-        };
-        hit.firstTouchOnBottomAfterOneTurn =
-          hit.base && Math.abs(hit.turns) === 1;
-        if (!record && !hit.firstTouchOnBottomAfterOneTurn) return;
-        if (record) snapshot();
-        if (wet) remesh();
-        else {
-          vx0 = q[0];
-          vz0 = q[1];
-          W = q[2];
-          inertia();
-        }
-        bulk = true;
-      }
-      if (depth < 0) Y -= depth;
-      settle();
-      for (const o of active) {
-        const normal = s * vx0 + c * vz0 + o.x * W;
-        o.target = normal < -CONTACT.minBounceSpeed ? -e * normal : 0;
-        o.kn = response(o.jn, s, c, o.x);
-        o.kt = response(o.jt, c, -s, -o.y);
-      }
-      for (const a of ends)
-        a.inv = 1 / (1 / a.mass + 1 / m0 + (M * a.x * a.x) / det);
-      // Стол может только толкать. Касательная составляющая ограничена трением
-      // Кулона. На торцах сосуда передаём только нормальный импульс.
-      for (let j = 0; j < CONTACT.iterations; j++) {
-        let change = 0;
-        for (const o of active) {
-          const d = Math.max(
-            -o.pn,
-            (o.target - (s * vx0 + c * vz0 + o.x * W)) / o.kn,
-          );
-          o.pn += d;
-          vx0 += o.jn[0] * d;
-          vz0 += o.jn[1] * d;
-          W += o.jn[2] * d;
-          const l =
-            clamp(
-              o.pt - (c * vx0 - s * vz0 - o.y * W) / o.kt,
-              -mu * o.pn,
-              mu * o.pn,
-            ) - o.pt;
-          o.pt += l;
-          vx0 += o.jt[0] * l;
-          vz0 += o.jt[1] * l;
-          W += o.jt[2] * l;
-          change += Math.abs(l) + Math.abs(d);
-        }
-        for (const a of ends) {
-          const deltaImpulse = Math.max(
-            -a.imp,
-            a.dir * (vz0 + W * a.x - a.d) * a.inv,
-          );
-          a.imp += deltaImpulse;
-          change += Math.abs(deltaImpulse);
-          const d = a.dir * deltaImpulse;
-          a.d += d / a.mass;
-          vz0 -= d / m0;
-          vx0 -= (S * a.x * d) / det;
-          W -= (M * a.x * d) / det;
-        }
-        if (change < CONTACT.impulseTolerance) break;
-      }
+      // Обход точек в зеркальном порядке для зеркальных бросков.
+      const turn = hit && hit.w < 0 ? -1 : 1;
+      active.sort((a, b) => turn * (a.x - b.x));
+      return { depth, index };
+    }
+    // Стол может только толкать, трение ограничено законом Кулона. Связи стола,
+    // стенок и самой воды решаются совместно.
+    function impulses(step) {
+      water.solve(body, active, step, { e, minSpeed: CONTACT.minBounceSpeed }, mu);
       for (const o of active) impulse += o.pn;
-      for (const a of ends) if (a.dir === 1) waterJ += a.imp;
-      if (first) {
-        hit.J = impulse;
-        hit.after = W;
-        hit.postVy = s * vx0 + c * vz0;
+      waterJ = water.floorImpulse;
+      sync();
+    }
+    function sync() {
+      X = body.x;
+      Y = body.y;
+      th = body.th;
+      c = Math.cos(th);
+      s = Math.sin(th);
+      q[0] = c * body.vx + s * body.vy;
+      q[1] = -s * body.vx + c * body.vy;
+      q[2] = body.w;
+    }
+    // Один шаг после удара: тяжесть, контакты, импульсы, перенос и поправка.
+    function advance(step) {
+      if (!n) {
+        // Твёрдое тело: точный свободный полёт, затем удар о стол.
+        water.drift(body, step);
+        body.y -= 0.5 * g * step * step;
+        body.vy -= g * step;
+        const { depth } = touchTable(body.x, body.y, body.th);
+        if (depth < 0) body.y -= depth;
+        impulses(step);
+        return;
       }
-      q[0] = vx0;
-      q[1] = vz0;
-      q[2] = W;
+      water.kick(body, step, g);
+      const { depth } = touchTable(body.x, body.y, body.th);
+      if (depth < 0) {
+        body.y -= depth;
+        water.lift(-depth);
+      }
+      const grounded = active.length > 0;
+      water.damp(step);
+      impulses(step);
+      water.drift(body, step);
+      water.geometry(body);
+      water.correct(body, grounded);
+      sync();
+    }
+    // ── Первый контакт ──
+    function contact() {
+      const { depth, index } = touchTable(X, Y, th);
+      if (depth > 0) return;
+      hit = {
+        t,
+        th,
+        w: q[2],
+        angle: wrap(th),
+        base: vertices[index][2] === 0,
+        turns: Math.round(th / (2 * Math.PI)),
+        vy: s * q[0] + c * q[1],
+      };
+      hit.firstTouchOnBottomAfterOneTurn = hit.base && Math.abs(hit.turns) === 1;
+      if (!record && !hit.firstTouchOnBottomAfterOneTurn) return;
+      if (record) snapshot();
+      if (wet) {
+        release();
+        sync();
+      } else {
+        water = Water.create({ n: 0, dm: 0, mb: m0, jb: J0, R, A, area: 0 });
+        body = { x: X, y: Y, th, vx: c * q[0] - s * q[1], vy: s * q[0] + c * q[1], w: q[2] };
+      }
+      bulk = true;
+      if (depth < 0) {
+        body.y -= depth;
+        water.lift(-depth);
+      }
+      // Порядок точек стола зависит от направления вращения в момент касания.
+      touchTable(body.x, body.y, body.th);
+      impulses(Math.min(dt, TIME.landingLimit));
+      hit.J = impulse;
+      hit.after = body.w;
+      hit.postVy = body.vy;
     }
     function isStanding() {
       const steady =
         Math.abs(wrap(th)) < STAND.tilt &&
         Math.abs(Y - zb) < STAND.heightErr &&
-        Math.abs(W) < STAND.spin &&
-        Math.abs(s * vx0 + c * vz0) < STAND.speed;
-      if (!steady || !wet) return steady;
-      return lanes.every((lane) => {
-        if (lane.length !== 1) return false;
-        const [portion] = lane;
-        const lowerEdge = portion.z - portion.size / 2;
-        const axialSpeed = portion.d - vz0 - W * portion.x;
-        return (
-          lowerEdge < -A + STAND.waterGap &&
-          Math.abs(axialSpeed) < STAND.waterSpeed
-        );
-      });
+        Math.abs(body.w) < STAND.spin &&
+        Math.abs(body.vy) < STAND.speed;
+      return steady && water.settled(body, STAND.waterSpeed);
     }
     const tx = vec(n),
       tz = vec(n),
@@ -774,14 +615,18 @@ const Flip = (() => {
       maxE = 0;
     // ── Интегрирование по времени ──
     // Сила тяжести одинаково ускоряет корпус и воду, её добавляем в лабораторной системе.
-    let stepIndex = 0;
+    let stepIndex = 0,
+      shotTime = 0;
     if (record) snapshot();
     while (!hit || t < hit.t + TIME.landingLimit - TIME.epsilon) {
-      if (t > TIME.safetyLimit || !Number.isFinite(Y + th))
+      // NaN в энергии воды тоже считаем срывом расчёта.
+      if (t > TIME.safetyLimit || !Number.isFinite(Y + th + maxE))
         throw Error("Расчёт не сошёлся");
-      const h = hit ? Math.min(dt, hit.t + TIME.landingLimit - t) : dt;
+      let h = hit ? Math.min(dt, hit.t + TIME.landingLimit - t) : dt;
       if (bulk) {
-        drift(h);
+        // Быстрые частицы требуют более мелкого шага.
+        h = Math.min(h, dt / water.substeps(body, dt));
+        advance(h);
         t += h;
       } else {
         const oldX = X,
@@ -850,7 +695,7 @@ const Flip = (() => {
           }
         }
       }
-      contact();
+      if (!bulk) contact();
       if (hit) {
         if (!record && !hit.firstTouchOnBottomAfterOneTurn) break;
         if (Math.abs(wrap(th)) > CONTACT.tippingAngle) tippedOver = true;
@@ -861,7 +706,9 @@ const Flip = (() => {
           settledAt = t;
         }
       }
-      if (bulk) maxE = Math.max(maxE, (bulkEnergy() - E0) / E0);
+      if (bulk) {
+        maxE = Math.max(maxE, (bulkEnergy() - E0) / E0);
+      }
       const stop =
         win ||
         (hit &&
@@ -871,13 +718,14 @@ const Flip = (() => {
       if (record) {
         const E = bulk ? 0 : energy();
         if (!hit) error = Math.max(error, Math.abs(E - E0) / E0);
-        if (
-          ++stepIndex % Math.max(1, Math.round(TIME.frameInterval / dt)) ===
-            0 ||
-          (hit && t === hit.t) ||
-          stop
-        )
+        // В полёте кадры идут через равное число шагов, после удара — по времени.
+        const due = bulk
+          ? t - shotTime >= TIME.frameInterval - TIME.epsilon
+          : ++stepIndex % Math.max(1, Math.round(TIME.frameInterval / dt)) === 0;
+        if (due || (hit && t === hit.t) || stop) {
           snapshot();
+          shotTime = t;
+        }
       }
       if (stop) break;
     }
@@ -904,6 +752,7 @@ const Flip = (() => {
       p: params,
       left,
       right,
+      pieceRadius: n ? Math.sqrt((2 * R * H * f) / n / Math.PI) : 0,
     };
   }
   return {
