@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Симуляция броска</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5f4;color:#153337;font:15px/1.45 "Segoe UI",Arial,sans-serif;font-variant-numeric:tabular-nums}main{width:min(1160px,96%);margin:22px auto}header,.line,.bar,.flex{display:flex;align-items:center;justify-content:space-between;gap:10px}header{margin:0 0 18px}h1{font-size:clamp(24px,4vw,36px);letter-spacing:-1.2px;line-height:1.08;margin:7px 0}h2{font-size:19px;margin:0 0 10px}small,.small{color:#546c70;font-size:13px}.eyebrow{font-size:11px;font-weight:700;letter-spacing:2px;color:#00735b}.grid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px}article,aside{background:white;border:1px solid #dbe3e2;border-radius:18px;overflow:hidden;padding:20px}article{min-width:0}.stage{background:#102f35;border-radius:13px;position:relative}canvas{display:block;width:100%}#path{height:clamp(350px,46vh,510px)}button,select{border:1px solid #cbdad7;border-radius:9px;background:white;color:#153337;font:inherit;font-size:14px;font-weight:600;padding:8px 12px;cursor:pointer}button:hover{background:#eff8f4}button.active,#play{color:white;background:#00745b;border-color:#00745b}#play{min-width:98px}input{accent-color:#00745b;margin:0;min-width:0;width:100%;cursor:pointer}input[type=number]{border:1px solid #cbdad7;border-radius:6px;width:78px;padding:3px 4px;font:inherit;text-align:right;color:#005d4b;font-weight:600}.bar{margin:15px 0}.bar span{white-space:nowrap;font-size:13px}.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.metrics div{background:#f2f6f5;padding:10px;border-radius:10px}.metrics b{display:block;font-size:19px}.ctrl{margin-top:12px}.ctrl label{font-size:14px;font-weight:500}.ctrl input[type=range]{display:block;margin:4px 0 0}.flex{justify-content:start;flex-wrap:wrap}.flex button{flex:1;padding:7px 5px}.separator{border-top:1px solid #e2eae9;margin:15px 0}#out{margin:16px 0 4px;font-size:17px;font-weight:650}details{margin-top:14px}summary{cursor:pointer;color:#006954;font-weight:600}p{margin:7px 0}.bottom{margin-top:16px;display:grid;grid-template-columns:1.6fr 1fr;gap:24px}#chart{height:185px}.green{color:#00745b}.orange{color:#ac4818}a{color:#006b61}#part{font-weight:600;color:#00745b}
+@media(max-width:870px){.grid,.bottom{grid-template-columns:1fr}header{align-items:start}article,aside{padding:13px}.metrics{grid-template-columns:repeat(2,1fr)}.bar{flex-wrap:wrap}#time{order:4;flex-basis:100%}#path{height:370px}header small{display:none}.bottom{gap:9px}}
+#play{min-width:116px}#waterView{padding:12px 15px;border-radius:12px;background:#eef5f4;margin:12px 0 0}
+#waterView .line{font-size:14px;flex-wrap:wrap;gap:4px 12px}
+#waterView .legend{display:flex;gap:13px;font-size:13px;flex-wrap:wrap}
+.legend span:before{content:"";display:inline-block;height:10px;width:10px;border-radius:3px;background:#1189cc;margin-right:5px}
+.legend span+span:before{background:#fff;outline:1px solid #91acb0}
+#section{height:74px}
+#play{touch-action:manipulation}
+@media(max-width:500px){header{align-items:center}h1{font-size:23px}#waterView{padding:10px}#section{height:68px}.bar{gap:6px}.bar button,.bar select{padding:8px 6px}#play{min-width:104px}.bar span{font-size:12px}}
+#section{height:148px}.stage{overflow:hidden}#path{height:clamp(300px,39vh,455px)}
+#timeline{position:relative;display:flex;flex:1}#mark{position:absolute;top:-3px;height:22px;border-left:2px solid #ce7838;pointer-events:none}#time{z-index:1;background:transparent}
+.bar{margin-bottom:11px}.jumps{margin-bottom:13px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}.jumps button{font-size:13px;padding:6px 8px}.jumps #touch{background:#fff5ea;border-color:#e6bb8c;color:#874419}
+#elapsed{font-size:13px;color:#4a6267;margin-left:auto}.metrics b{font-size:17px}
+#presets button{min-width:58px;font-size:13px}#presets{gap:5px}
+@media(max-width:870px){#timeline{order:4;flex-basis:100%;margin-top:5px}#time{order:0}#section{height:116px}#elapsed{margin:1px 0}#path{height:320px}.jumps button{flex-grow:1}}
+</style>
+<main>
+<header><h1>Симуляция броска</h1><button type="button" id="reset">Сбросить</button></header>
+<div class="grid">
+<article>
+<div class="stage"><canvas id="path" aria-label="Полёт бутылки до касания стола"></canvas></div>
+<div class="bar"><button id="play">Бросок</button><div id="timeline"><i id="mark"></i><input id="time" aria-label="Момент полёта" type="range" min="0" max="10000" value="0"></div><span id="clock"></span><select id="speed" aria-label="Скорость воспроизведения"><option value=".1">0,1×</option><option value=".25">0,25×</option><option selected value=".5">0,5×</option><option value="1">1×</option></select></div>
+<div class="jumps"><button id="before">−30 мс</button><button id="touch">Удар</button><button id="after">+30 мс</button><button id="finish">Итог</button><span id="elapsed"></span></div>
+<div class="metrics" id="metrics"></div>
+<div id="waterView">
+<div class="line"><b>Вода в разрезе</b><div class="legend"><span id="waterMl"></span><span id="airMl"></span></div></div>
+<canvas id="section" aria-label="Распределение воды от дна слева до горлышка справа"></canvas>
+<div class="small" id="spread"></div>
+</div>
+<div id="out" role="status"></div><div id="note" class="small"></div>
+</article>
+<aside><div class="line"><h2>Вода</h2><span id="part"></span></div><div class="flex" id="presets"></div>
+<div id="water"></div><div class="separator"></div><h2>В момент выпуска</h2><div id="controls"></div>
+<details><summary>Параметры модели</summary><div id="extra"></div><p class="small">Трение и восстановление описывают контакт с поверхностью стола. Азимут задаёт положение пяти опор. При нулевом начальном течении вода вращается вместе с бутылкой в момент выпуска. Положительное значение добавляет движение к дну вдоль правой стенки при положительном вращении.</p></details>
+<div class="separator"></div><h2>Бутылка с крышкой</h2>
+<div class="line"><span>Высота</span><b>232 ± 1 мм</b></div>
+<div class="line"><span>Радиус опор</span><b>24 ± 1 мм</b></div>
+<div class="line"><span>Без воды</span><b>26,5 ± 0,1 г</b></div>
+<div class="line"><span>С водой</span><b id="totalMass"></b></div>
+<p class="small">Вместимость по контуру принята равной 505 мл. Её можно изменить в параметрах модели.</p>
+</aside></div>
+<article class="bottom"><div><h2>Доля устойчивых посадок</h2><canvas id="chart" aria-label="Зелёная кривая показывает расчёт. В опыте 100 и 180 мл дали по 8 процентов успеха, 135 мл дали 14 процентов."></canvas></div>
+<div><div class="eyebrow">РАСЧЁТ ДЛЯ СЕРИИ БРОСКОВ</div><h2>Максимум на сетке — 133 мл</h2><p>Зелёная кривая показывает расчёт. Максимум — 177 из 2048 (8,64 %).</p><p><b style="color:#ad501d">Точки — эксперимент.</b> При 135 мл бутылка встала 7 раз из 50 (14 %), при 100 и 180 мл — по 4 раза (8 %). Статистически значимой разницы не обнаружено.</p><p class="small">По 2048 одинаковых наборов условий на объём. Ползунки меняют отдельный бросок. Вертикальная линия отмечает его объём на исходной кривой. <a href="scan.csv">Таблица CSV</a></p></div></article>
+<article style="margin-top:16px"><h2>Как читать симуляцию</h2>
+<p>Оранжевая точка на траектории отмечает центр масс всей системы. На увеличенном разрезе дно всегда слева, а оранжевая черта показывает центр массы воды вдоль оси. Попробуйте переключаться между кадрами до и после удара.</p>
+<p>В полёте движется граница между водой и воздухом. Её вид восстановлен по расчётным точкам. При касании переходим к семи продольным полосам. В каждой порции воды могут двигаться к дну или крышке и передавать стенкам импульс. Изменение вида границы при переходе от одной модели к другой условно. Брызги и мелкие волны модель не разрешает.</p>
+<p>Импульсы суммируются с момента касания и включают последующее давление веса. Угол поворота отсчитывается от вертикали против часовой стрелки, угол скорости — от горизонтали. Успех требует одного оборота, первого касания дном и устойчивой стойки без посторонней помощи. Минимального времени удержания нет. «Сбросить» возвращает демонстрационный бросок.</p></article>
+</main><script src="model.js"></script><script src="ui.js"></script></html>
