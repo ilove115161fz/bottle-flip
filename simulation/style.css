@@ -34,9 +34,12 @@
   --frame: #557e80;
   --axis-text: #45646b;
   --chart-grid: #d9e6e5;
+  --link: #006b61;
+  --elapsed: #4a6267;
+  --summary: #006954;
+  --water-key: #1189cc;
 }
 
-/* Общие правила и шапка */
 * {
   box-sizing: border-box;
 }
@@ -46,73 +49,86 @@ body {
   color: var(--ink);
   font:
     15px/1.45 "Segoe UI",
+    system-ui,
     Arial,
     sans-serif;
   font-variant-numeric: tabular-nums;
 }
 main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
   width: min(1160px, 96%);
   margin: 22px auto;
 }
-header,
-.line,
-.bar,
-.flex {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-header,
-.line,
-.bar {
-  justify-content: space-between;
-}
-header {
-  margin-bottom: 18px;
-}
 h1 {
+  margin: 0;
   font-size: clamp(24px, 4vw, 36px);
+  line-height: 1.1;
   letter-spacing: -1.2px;
-  line-height: 1.08;
-  margin: 7px 0;
 }
 h2 {
-  font-size: 19px;
   margin: 0 0 10px;
+  font-size: 19px;
 }
 p {
   margin: 7px 0;
+}
+a {
+  color: var(--link);
 }
 small,
 .small {
   color: var(--muted);
   font-size: 13px;
 }
-.grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 340px;
-  gap: 16px;
+canvas {
+  display: block;
+  width: 100%;
 }
-article,
-aside {
+.green {
+  color: var(--teal);
+}
+.orange {
+  color: var(--rust);
+}
+
+/* ---------- Повторяющиеся блоки ---------- */
+.card {
   min-width: 0;
+  overflow: hidden;
+  padding: 20px;
   background: var(--paper);
   border: 1px solid var(--border);
   border-radius: 18px;
-  overflow: hidden;
-  padding: 20px;
 }
+header,
+.line,
+.player,
+.presets {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.line {
+  margin-top: 0;
+}
+.separator {
+  margin: 15px 0;
+  border-top: 1px solid var(--divider);
+}
+
 button,
 select {
+  padding: 8px 12px;
   border: 1px solid var(--control);
   border-radius: 9px;
   background: var(--paper);
   color: var(--ink);
-  font:
-    600 14px/1.45 "Segoe UI",
-    Arial,
-    sans-serif;
-  padding: 8px 12px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
   cursor: pointer;
 }
 button:hover {
@@ -120,46 +136,68 @@ button:hover {
 }
 button.active,
 #play {
-  color: var(--paper);
   background: var(--teal);
   border-color: var(--teal);
+  color: var(--paper);
 }
+button:focus-visible,
+select:focus-visible,
+input:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: 2px;
+}
+
 input {
-  accent-color: var(--teal);
-  margin: 0;
-  min-width: 0;
   width: 100%;
+  min-width: 0;
+  margin: 0;
+  accent-color: var(--teal);
   cursor: pointer;
 }
-a,
-.green,
-summary,
-#part {
-  color: var(--teal);
+input[type="number"] {
+  width: 78px;
+  padding: 3px 4px;
+  border: 1px solid var(--control);
+  border-radius: 6px;
+  color: var(--value);
+  font: inherit;
+  font-weight: 600;
+  text-align: right;
 }
-.orange {
-  color: var(--rust);
+
+/* ---------- Шапка ---------- */
+header {
+  margin-bottom: 2px;
+  align-items: flex-end;
 }
-/* Сцена и управление временем */
+.lead {
+  margin: 6px 0 0;
+  color: var(--muted);
+}
+
+/* ---------- Левая колонка: сцена и управление временем ---------- */
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 16px;
+}
 .stage {
+  overflow: hidden;
+  position: relative;
   background: var(--scene);
   border-radius: 13px;
-  position: relative;
-  overflow: hidden;
-}
-canvas {
-  display: block;
-  width: 100%;
 }
 #path {
   height: clamp(300px, 39vh, 455px);
 }
-.bar {
+
+.player {
   margin: 15px 0 11px;
 }
-.bar span {
-  white-space: nowrap;
+.player span {
   font-size: 13px;
+  white-space: nowrap;
 }
 #play {
   min-width: 116px;
@@ -170,6 +208,10 @@ canvas {
   display: flex;
   flex: 1;
 }
+#time {
+  z-index: 1;
+  background: transparent;
+}
 #mark {
   position: absolute;
   top: -3px;
@@ -177,98 +219,99 @@ canvas {
   border-left: 2px solid var(--cursor);
   pointer-events: none;
 }
-#time {
-  z-index: 1;
-  background: transparent;
-}
+
 .jumps {
-  margin-bottom: 13px;
   display: flex;
-  gap: 6px;
-  align-items: center;
   flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 13px;
 }
 .jumps button {
-  font-size: 13px;
   padding: 6px 8px;
+  font-size: 13px;
 }
-#touch {
+.jumps #touch {
   background: var(--contact);
   border-color: var(--contact-edge);
   color: var(--contact-text);
 }
 #elapsed {
-  font-size: 13px;
-  color: var(--muted);
   margin-left: auto;
+  color: var(--elapsed);
+  font-size: 13px;
 }
-/* Показатели и разрез бутылки */
+
 .metrics {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 8px;
 }
 .metrics div {
-  background: var(--metric);
   padding: 10px;
+  background: var(--metric);
   border-radius: 10px;
 }
 .metrics b {
   display: block;
   font-size: 17px;
 }
+
+/* ---------- Разрез бутылки ---------- */
 #waterView {
-  padding: 12px 15px;
-  border-radius: 12px;
-  background: var(--panel);
   margin-top: 12px;
+  padding: 12px 15px;
+  background: var(--panel);
+  border-radius: 12px;
 }
 #waterView .line {
-  font-size: 14px;
   flex-wrap: wrap;
   gap: 4px 12px;
+  font-size: 14px;
 }
 .legend {
   display: flex;
+  flex-wrap: wrap;
   gap: 13px;
   font-size: 13px;
-  flex-wrap: wrap;
 }
 .legend span::before {
   content: "";
   display: inline-block;
-  height: 10px;
   width: 10px;
-  border-radius: 3px;
-  background: var(--water);
+  height: 10px;
   margin-right: 5px;
+  background: var(--water-key);
+  border-radius: 3px;
 }
 .legend span + span::before {
-  background: var(--air);
+  background: var(--paper);
   outline: 1px solid var(--outline);
 }
 #section {
   height: 148px;
 }
+
 #out {
   margin: 16px 0 4px;
   font-size: 17px;
   font-weight: 650;
 }
-/* Панель параметров */
+
+/* ---------- Правая колонка: параметры ---------- */
 #part {
+  color: var(--teal);
   font-weight: 600;
 }
-.flex {
+.presets {
+  justify-content: flex-start;
   flex-wrap: wrap;
-}
-#presets {
   gap: 5px;
 }
-#presets button {
+.presets button {
   flex: 1;
-  padding: 7px 5px;
   min-width: 58px;
+  padding: 7px 5px;
   font-size: 13px;
 }
 .ctrl {
@@ -280,71 +323,52 @@ canvas {
 }
 .ctrl input[type="range"] {
   display: block;
-  margin: 4px 0 0;
-}
-input[type="number"] {
-  border: 1px solid var(--control);
-  border-radius: 6px;
-  width: 78px;
-  padding: 3px 4px;
-  font: inherit;
-  text-align: right;
-  color: var(--value);
-  font-weight: 600;
-}
-.separator {
-  border-top: 1px solid var(--divider);
-  margin: 15px 0;
+  margin-top: 4px;
 }
 details {
   margin-top: 14px;
 }
 summary {
-  cursor: pointer;
+  color: var(--summary);
   font-weight: 600;
+  cursor: pointer;
 }
-/* График и пояснения */
-.eyebrow {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 2px;
-  color: var(--teal);
-}
-.bottom,
-.guide {
-  margin-top: 16px;
-}
+
+/* ---------- Нижние блоки ---------- */
 .bottom {
   display: grid;
-  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  grid-template-columns: 1.6fr 1fr;
   gap: 24px;
 }
 #chart {
   height: 185px;
 }
-/* Мобильная версия */
+
+/* ---------- Узкие экраны ---------- */
 @media (max-width: 870px) {
-  .grid,
+  .layout,
   .bottom {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  article,
-  aside {
-    padding: 13px;
-  }
-  .metrics {
-    grid-template-columns: repeat(2, 1fr);
-  }
-  .bar {
-    flex-wrap: wrap;
+    grid-template-columns: 1fr;
   }
   .bottom {
     gap: 9px;
+  }
+  .card {
+    padding: 13px;
+  }
+  header {
+    align-items: flex-start;
+  }
+  .player {
+    flex-wrap: wrap;
   }
   #timeline {
     order: 4;
     flex-basis: 100%;
     margin-top: 5px;
+  }
+  #path {
+    height: 320px;
   }
   #section {
     height: 116px;
@@ -352,31 +376,37 @@ summary {
   #elapsed {
     margin: 1px 0;
   }
-  #path {
-    height: 320px;
-  }
   .jumps button {
     flex-grow: 1;
   }
+  .metrics {
+    grid-template-columns: repeat(2, 1fr);
+  }
 }
 @media (max-width: 500px) {
+  header {
+    align-items: center;
+  }
   h1 {
     font-size: 23px;
   }
-  #waterView {
-    padding: 10px;
+  .lead {
+    display: none;
   }
-  .bar {
+  .player {
     gap: 6px;
   }
-  .bar button,
-  .bar select {
+  .player button,
+  .player select {
     padding: 8px 6px;
+  }
+  .player span {
+    font-size: 12px;
   }
   #play {
     min-width: 104px;
   }
-  .bar span {
-    font-size: 12px;
+  #waterView {
+    padding: 10px;
   }
 }

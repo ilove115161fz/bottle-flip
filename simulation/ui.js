@@ -225,58 +225,32 @@ function update() {
 
 function renderResults() {
   const { main, extended, checkedVolumes, experiment } = RESULTS;
-  const percent = (row) => (100 * row.wins) / row.throws;
-  const description = experiment
-    .map(
-      (row) =>
-        displayMl(row.ml) +
-        " мл — " +
-        row.wins +
-        " из " +
-        row.throws +
-        " (" +
-        fmt(percent(row), 0) +
-        " %)",
-    )
-    .join(". ");
-  const peak = "Максимум на сетке — " + displayMl(main.ml) + " мл";
-  const model =
-    "Зелёная кривая показывает расчёт. Максимум — " +
-    main.wins +
-    " из " +
-    main.throws +
-    " (" +
-    fmt(percent(main), 2) +
-    " %). При проверке " +
-    checkedVolumes +
-    " объёмов на " +
-    extended.throws +
-    " бросках лидируют " +
-    displayMl(extended.ml) +
-    " мл (" +
-    fmt(percent(extended), 2) +
-    " %).";
-  $("peak").textContent = peak;
-  $("chart-model").textContent = model;
-  $("chart-experiment").textContent =
-    description + ". Статистически значимой разницы не обнаружено.";
+  const rate = ({ wins, throws }) => (100 * wins) / throws;
+  const percent = (point, digits = 2) => fmt(rate(point), digits) + " %";
+  const capacity = displayMl(Flip.defaults.cap);
+  $("peak").textContent =
+    `Максимум на сетке у ${displayMl(main.ml)} мл: ${main.wins} удач из ${main.throws} бросков (${percent(main)}).`;
+  $("extended").textContent =
+    `Но при проверке ${checkedVolumes} объёмов на ${extended.throws} бросках впереди оказались ${displayMl(extended.ml)} мл (${percent(extended)}).`;
   $("chart-sample").textContent =
-    "Кривая рассчитана для вместимости " +
-    displayMl(Flip.defaults.cap) +
-    " мл по " +
-    main.throws +
-    " наборам условий на объём.";
+    `Кривая посчитана для вместимости ${capacity} мл: на каждый объём взяты одни и те же ${main.throws} бросков со случайным разбросом условий.`;
+  const [best, low, high] = [...experiment].sort((a, b) => rate(b) - rate(a));
+  const score = (point) =>
+    `${point.wins} из ${point.throws} (${percent(point, 0)})`;
+  const description =
+    low.wins === high.wins && low.throws === high.throws
+      ? `При ${best.ml} мл бутылка встала ${best.wins} раз из ${best.throws} (${percent(best, 0)}), при ${low.ml} и ${high.ml} мл — по ${score(low)}.`
+      : experiment
+          .map((point) => `${point.ml} мл — ${score(point)}.`)
+          .join(" ");
+  $("chart-experiment").textContent = description;
   $("chart").setAttribute(
     "aria-label",
-    peak + ". " + model + " Эксперимент. " + description + ".",
+    `Зелёная кривая показывает расчёт. ${$("peak").textContent} Эксперимент. ${description}`,
   );
   $("emptyMass").textContent = fmt(Flip.emptyGrams) + " ± 0,1 г";
   $("weighing").textContent =
-    "Масса полной бутылки " +
-    fmt(Flip.fullGrams) +
-    " г. После вычитания тары получаем " +
-    fmt(Flip.defaults.cap) +
-    " г воды. В расчёте 1 г воды занимает 1 мл.";
+    `Полная бутылка весит ${fmt(Flip.fullGrams)} г. Вычитаем массу пустой и получаем ${capacity} г воды. В расчёте 1 г воды занимает 1 мл.`;
 }
 
 function prepareCanvas(id) {
