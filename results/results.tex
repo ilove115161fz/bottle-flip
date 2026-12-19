@@ -1,0 +1,106 @@
+% !TeX program = xelatex
+% Кодировка UTF-8. В Overleaf выберите XeLaTeX и сделайте этот файл главным.
+% Текст, таблица и данные для графика находятся ниже, после \begin{document}.
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[left=21mm,right=21mm,top=22mm,bottom=21mm,headheight=15pt]{geometry}
+\usepackage{fontspec,amsmath,booktabs,xcolor,fancyhdr,titlesec,pgfplots}
+\usepackage[unicode]{hyperref}
+\pgfplotsset{compat=1.18}
+
+% В исходном PDF использованы Liberation Serif и Liberation Sans.
+% Если их нет, выбираем доступные шрифты с кириллицей.
+\IfFontExistsTF{Liberation Serif}
+  {\setmainfont{Liberation Serif}}
+  {\IfFontExistsTF{Times New Roman}
+    {\setmainfont{Times New Roman}}
+    {\setmainfont{cmunrm.otf}[BoldFont=cmunbx.otf,ItalicFont=cmunti.otf,BoldItalicFont=cmunbi.otf]}}
+\IfFontExistsTF{Liberation Sans}
+  {\setsansfont{Liberation Sans}}
+  {\IfFontExistsTF{Arial}
+    {\setsansfont{Arial}}
+    {\setsansfont{cmunss.otf}[BoldFont=cmunsx.otf,ItalicFont=cmunsi.otf,BoldItalicFont=cmunso.otf]}}
+
+% Оформление графика и страницы
+\definecolor{ink}{HTML}{153337}
+\definecolor{teal}{HTML}{00745B}
+\definecolor{mist}{HTML}{EAF4F0}
+\pgfplotsset{report/.style={
+    width=\linewidth,axis lines=left,axis line style={ink!45},
+    tick style={ink!40},tick label style={font=\sffamily\footnotesize},
+    label style={font=\sffamily\small},grid style={ink!12},tick align=outside,
+    /pgf/number format/use comma
+}}
+\hypersetup{colorlinks=true,urlcolor=teal,linkcolor=teal}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\sffamily\small\color{teal} АНАЛИТИЧЕСКАЯ МЕХАНИКА}
+\fancyhead[R]{\sffamily\small\color{ink} BOTTLE FLIP \quad / \quad PROJECT}
+\fancyfoot[L]{\sffamily\footnotesize\color{teal} Механика переменного распределения массы}
+\fancyfoot[R]{\sffamily\small\thepage}
+\renewcommand{\headrulewidth}{0.3pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\renewcommand{\arraystretch}{1.22}
+
+\newcommand{\reporttitle}[1]{%
+  {\sffamily\bfseries\color{ink}\fontsize{22}{26}\selectfont #1\par}\vspace{3pt}}
+\titleformat{\section}{\sffamily\bfseries\large\color{teal}}%
+  {\ifnum\value{section}<10 0\fi\thesection}{1em}{}
+\titlespacing*{\section}{0pt}{6pt}{2pt}
+\newcommand{\boxtext}[1]{%
+  \par\begingroup\setlength{\fboxsep}{10pt}%
+  \colorbox{mist}{\parbox{\dimexpr\linewidth-20pt\relax}{#1}}\par\endgroup}
+
+% Одна строка таблицы. Необязательный аргумент выделяет лучший результат.
+\newcommand{\seriesrow}[7][\textnormal]{%
+  #1{#2 мл} & #3 & #4 & #1{#5} & #1{#6\,\%} & #7\,\%\\}
+
+\begin{document}
+\color{ink}\raggedright
+
+\reporttitle{Результаты эксперимента}
+
+Мы бросали пластиковую бутылку с водой так, чтобы она сделала один оборот. Для каждого из трёх объёмов (100, 135 и 180 мл) сняли две видеозаписи и сделали по 250 бросков. Бросок считаем удачным, если бутылка сделала один оборот, первой коснулась стола дном и осталась стоять сама. Исходы подсчитаны автором по видеозаписям, которые лежат в этой папке.
+
+\boxtext{\textbf{Лучший результат у 135 мл.} Бутылка встала 47 раз из 250 (18,8\,\%), то есть примерно в каждом пятом броске. При 180 мл удачных бросков было 26 (10,4\,\%), при 100 мл --- 13 (5,2\,\%).}
+
+\section{Результаты по сериям}
+\begin{center}
+\begin{tabular}{@{}lrrrrr@{}}\toprule
+Вода & Запись 1 & Запись 2 & Всего & Доля & 95\,\% интервал\\\midrule
+% Объём, запись 1, запись 2, всего, доля в процентах, границы интервала.
+\seriesrow{100}{5/65}{8/185}{13/250}{5,2}{3,1--8,7}
+\seriesrow[\textbf]{135}{17/103}{30/147}{47/250}{18,8}{14,4--24,1}
+\seriesrow{180}{7/87}{19/163}{26/250}{10,4}{7,2--14,8}
+\bottomrule
+\end{tabular}
+
+{\footnotesize В ячейках: удачных бросков / всего бросков. Интервал --- доверительный интервал Уилсона для доли удач.}
+\end{center}
+
+\begin{center}\sffamily\small
+% В таблице графика указаны доля в процентах, номер строки и две
+% длины отрезков до границ интервала. Для чисел PGFPlots нужна точка.
+\begin{tikzpicture}
+\begin{axis}[report,width=0.97\linewidth,height=46mm,xmin=0,xmax=30,ymin=0.5,ymax=3.5,
+    xtick distance=5,xmajorgrids,xlabel={Доля удачных бросков, \%},
+    ytick={1,2,3},yticklabels={180 мл,135 мл,100 мл}]
+  \addplot[teal,only marks,mark=*,mark size=2.7pt,
+      error bars/.cd,x dir=both,x explicit,error bar style={line width=1pt}]
+    table[row sep=\\,x=pct,y=y,x error plus=plus,x error minus=minus]{
+      pct    y  plus     minus \\
+      5.2    3  3.49226  2.13626 \\
+      18.8   2  5.30184  4.35749 \\
+      10.4   1  4.40213  3.20353 \\
+    };
+\end{axis}
+\end{tikzpicture}\par
+{\color{teal}Точка --- доля удачных бросков из 250, отрезок --- 95\,\% интервал}
+\end{center}
+
+\section{Сравнение объёмов}
+При 135 мл доля удач выше на 13,6 процентного пункта, чем при 100 мл ($p<0{,}001$), и на 8,4 пункта, чем при 180 мл ($p=0{,}011$). Это результаты двустороннего точного теста Фишера с поправкой Холма на два сравнения. Расчёт предполагает, что броски независимы, а вероятность удачи для объёма не меняется. На каждый объём приходится две записи, поэтому на результат могли повлиять техника броска и усталость.
+
+\boxtext{\textbf{Вывод.} Из трёх проверенных объёмов лучше всего работает 135 мл. Сравнение с расчётной моделью приведено в README проекта.}
+
+\end{document}

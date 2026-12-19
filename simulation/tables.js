@@ -85,5 +85,5 @@ function publish(name, rows, write) {
 
 module.exports = { countThrows, readRows, serialize, publish, generateData };
 function generateData() {
-  require("./generate.js")(readRows, serialize);
+  require("./generate.js")(readRows);
 }
