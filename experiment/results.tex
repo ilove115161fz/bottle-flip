@@ -1,31 +1,11 @@
 \documentclass[11pt,a4paper]{article}
-\usepackage[left=21mm,right=21mm,top=22mm,bottom=21mm,headheight=15pt]{geometry}
-\usepackage{fontspec,amsmath,booktabs,graphicx,xcolor,hyperref,fancyhdr}
-\setmainfont{Times New Roman}
-\setsansfont{Arial}
-\definecolor{ink}{HTML}{153337}
-\definecolor{teal}{HTML}{00735B}
-\definecolor{mist}{HTML}{EAF4F0}
-\definecolor{rust}{HTML}{AD501D}
-\hypersetup{colorlinks=true,urlcolor=teal}
-\pagestyle{fancy}\fancyhf{}
-\fancyhead[L]{\sffamily\small\color{teal} АНАЛИТИЧЕСКАЯ МЕХАНИКА}
-\fancyhead[R]{\sffamily\small\color{ink} BOTTLE FLIP \quad / \quad PROJECT}
-\fancyfoot[L]{\sffamily\footnotesize\color{teal} Механика переменного распределения массы}
-\fancyfoot[R]{\sffamily\small\thepage}
-\renewcommand{\headrulewidth}{0.3pt}
-\setlength{\parindent}{0pt}
-\setlength{\parskip}{5pt}
-\renewcommand{\arraystretch}{1.22}
-\newcommand{\titleline}[1]{{\sffamily\bfseries\color{ink}\fontsize{22}{26}\selectfont #1\par}\vspace{3pt}}
-\newcommand{\sub}[1]{\par\vspace{5pt}{\sffamily\bfseries\large\color{teal}#1\par}\nopagebreak}
-\newcommand{\boxtext}[1]{\par\begingroup\setlength{\fboxsep}{10pt}\colorbox{mist}{\parbox{\dimexpr\linewidth-20pt\relax}{#1}}\par\endgroup}
+\input{../report.tex}
 \begin{document}
 \color{ink}\raggedright
-\titleline{Какой объём дал больше посадок?}
+\reporttitle{Какой объём дал больше посадок?}
 \boxtext{\textbf{Лучший результат среди трёх серий дали 135 мл.} Бутылка встала 7 раз из 50. При 100 и 180 мл получилось по 4 удачных броска. При таком числе попыток разница в три посадки не позволяет уверенно установить преимущество.}
 
-\sub{01 \quad Прогноз и наблюдение}
+\section{Прогноз и наблюдение}\label{sec:comparison}
 Для опыта выбрали 135 мл по раннему прогнозу 134 мл. После съёмки измерили массу полной бутылки (552,8 г) и вычли массу тары (26,5 г). При плотности воды 1 г/мл вместимость составляет около 526 мл. В основном расчёте лидируют 136 мл, на удвоенной выборке среди 35 объёмов — 132 мл. В таблице сопоставлены 2048 модельных бросков и первые 50 попыток каждого ролика.
 \begin{center}
 \begin{tabular}{@{}lrrrrr@{}}\toprule
@@ -36,49 +16,24 @@
 \end{tabular}
 \end{center}
 \begin{center}\sffamily\small
-\setlength{\unitlength}{1pt}
-\begin{picture}(444,113)
-\color{ink}
-\put(0,102){\makebox(444,10)[l]{Доля удачных посадок, \%}}
-\put(65,18){\color{mist}\line(0,1){75}}\put(53,2){\makebox(24,10){0}}
-\put(125,18){\color{mist}\line(0,1){75}}\put(113,2){\makebox(24,10){5}}
-\put(185,18){\color{mist}\line(0,1){75}}\put(173,2){\makebox(24,10){10}}
-\put(245,18){\color{mist}\line(0,1){75}}\put(233,2){\makebox(24,10){15}}
-\put(305,18){\color{mist}\line(0,1){75}}\put(293,2){\makebox(24,10){20}}
-\put(365,18){\color{mist}\line(0,1){75}}\put(353,2){\makebox(24,10){25}}
-\put(425,18){\color{mist}\line(0,1){75}}\put(413,2){\makebox(24,10){30}}
-
-\put(0,76){\makebox(48,10)[l]{100 мл}}
-\color{teal}\linethickness{1.3pt}
-\put(102.9,81){\line(1,0){188.2}}
-\put(102.9,77){\line(0,1){8}}\put(291.1,77){\line(0,1){8}}
-\put(161,81){\circle*{8}}
-\put(62.0,78){\color{rust}\rule{6pt}{6pt}}
-\color{ink}
-
-\put(0,50){\makebox(48,10)[l]{135 мл}}
-\color{teal}\linethickness{1.3pt}
-\put(148.4,55){\line(1,0){230.8}}
-\put(148.4,51){\line(0,1){8}}\put(379.2,51){\line(0,1){8}}
-\put(233,55){\circle*{8}}
-\put(132.31,52){\color{rust}\rule{6pt}{6pt}}
-\color{ink}
-
-\put(0,24){\makebox(48,10)[l]{180 мл}}
-\color{teal}\linethickness{1.3pt}
-\put(102.9,29){\line(1,0){188.2}}
-\put(102.9,25){\line(0,1){8}}\put(291.1,25){\line(0,1){8}}
-\put(161,29){\circle*{8}}
-\put(130.55,26){\color{rust}\rule{6pt}{6pt}}
-\color{ink}
-\end{picture}
+\begin{tikzpicture}
+\begin{axis}[report,width=0.97\linewidth,height=49mm,xmin=-1,xmax=30,ymin=0.5,ymax=3.5,
+    xtick distance=5,xmajorgrids,xlabel={Доля удачных посадок, \%},
+    ytick={1,2,3},yticklabels={180 мл,135 мл,100 мл}]
+  \addplot[teal,only marks,mark=*,mark size=2.7pt,
+      error bars/.cd,x dir=both,x explicit,error bar style={line width=1pt}]
+    table[col sep=comma,x=pct,y expr=3-\coordindex,x error plus=plus,x error minus=minus]{comparison.csv};
+  \addplot[rust,only marks,mark=square*,mark size=2.4pt]
+    table[col sep=comma,x=model,y expr=3-\coordindex]{comparison.csv};
+\end{axis}
+\end{tikzpicture}\par
 
 {\color{teal}Точка и отрезок — опыт и 95\,\% интервал Уилсона}\qquad
 {\color{rust}Квадрат — модель}
 \end{center}
 Модель дала меньшую долю успехов во всех сериях. Самое большое расхождение при 135 мл — 5,86\,\% по расчёту и 14\,\% по записи. При 100 мл в расчёте нет удачных посадок, на видео их четыре. Ноль в выборке не означает, что переворот физически невозможен.
 
-\sub{02 \quad Насколько убедительна разница}
+\section{Насколько убедительна разница}\label{sec:statistics}
 При 135 мл доля успехов выше на 6 процентных пунктов, чем при каждом из двух других объёмов. Для обеих пар двусторонний точный тест Фишера даёт $p=0{,}525$. После поправки Холма на два сравнения оба значения равны $1{,}000$. Статистически значимого различия на уровне 5\,\% не обнаружено. Равенство вероятностей этим также не установлено.
 
 Для доли $\hat p=x/n$ границы доверительного интервала (ДИ) Уилсона при $z=1{,}96$ равны
@@ -88,8 +43,8 @@
 Тест и интервалы предполагают независимые попытки и постоянную вероятность внутри серии. Броски выполнялись последовательно. Навык, усталость и изменение техники могли повлиять на результат.
 
 \newpage
-\titleline{Как проверяли видеозаписи}
-\sub{03 \quad Единое правило для трёх объёмов}
+\reporttitle{Как проверяли видеозаписи}
+\section{Единое правило для трёх объёмов}\label{sec:rules}
 Успехом считаем один переворот, первое касание дном и самостоятельную стойку. Допускаем отскок и покачивание. Если бутылка проходит вертикаль и падает или её удерживают рукой, бросок не засчитываем. Минимального времени удержания нет. Подъём бутылки для подготовки к броску не считаем попыткой.
 
 В каждой записи взяты первые 50 бросков в хронологическом порядке. Время удачных посадок округлено до десятых долей секунды. В файлах CSV для каждого броска отдельно указана точка начала просмотра.
@@ -107,7 +62,7 @@
 
 \textbf{180 мл, попытка № 41.} На отметке 01:25,9 бутылка начинает опрокидываться у правого края кадра. Конец движения не виден. Мы записали неудачу. Если засчитать успех, получится 5/50 (10\,\%). Для сравнения с 135 мл тогда $p=0{,}760$ до поправки. Вывод сохраняется.
 
-\sub{04 \quad Что меняют дополнительные броски}
+\section{Что меняют дополнительные броски}\label{sec:extra}
 В трёх записях 255 бросков. Из них 150 входят в основное сравнение. Остальные 105 показаны отдельно, поскольку длина записей разная. Столбец «Весь ролик» включает первые 50 попыток.
 \begin{center}
 \begin{tabular}{@{}lrrrr@{}}\toprule
@@ -118,7 +73,7 @@
 \end{tabular}
 \end{center}
 
-\sub{05 \quad Вывод и ограничения}
+\section{Вывод и ограничения}\label{sec:conclusions}
 Видеозаписи получены в порядке 100, 180, 135 мл. Центральный объём выбрали после первой записи. Долю воды в этой серии уточнили до 25,7\,\% полной вместимости. Результаты разметки сохранены. Правило подсчёта уточнили до разбора третьей записи и применили ко всем трём сериям. В следующем опыте стоит чередовать объёмы в случайном порядке и измерять скорость и угол выпуска.
 
 \boxtext{\textbf{Практическая рекомендация для этой бутылки — 135 мл.} Среди испытанных объёмов этот уровень лидирует и по первым 50 броскам, и по полным записям. Точное положение максимума и его зависимость от техники по трём объёмам определить нельзя.}

@@ -1,4 +1,4 @@
-scenario,ml,n,base,wins,pct,first_win,retries
+scenario,ml,throws,bottom_after_one_turn,wins,pct,first_win,retries
 base,100,512,3,0,0.0000,0,0
 base,120,512,27,0,0.0000,0,0
 base,125,512,112,19,3.7109,24,0

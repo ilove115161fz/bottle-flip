@@ -1,0 +1,382 @@
+:root {
+  --ink: #153337;
+  --teal: #00745b;
+  --rust: #ad501d;
+  --mist: #eaf4f0;
+  --page: #f2f5f4;
+  --paper: #ffffff;
+  --muted: #546c70;
+  --border: #dbe3e2;
+  --control: #cbdad7;
+  --hover: #eff8f4;
+  --value: #005d4b;
+  --metric: #f2f6f5;
+  --divider: #e2eae9;
+  --panel: #eef5f4;
+  --air: #ebf6f6;
+  --water: #0088ce;
+  --outline: #91acb0;
+  --cursor: #ce7838;
+  --contact: #fff5ea;
+  --contact-edge: #e6bb8c;
+  --contact-text: #874419;
+  --scene: #102f35;
+  --axis: #a4c9c7;
+  --grid: #305057;
+  --table: #adc6bf;
+  --mass: #ffae44;
+  --bright: #defbf3;
+  --trail: #98b4b8;
+  --shell: #def3ed;
+  --rim: #d7fff9;
+  --cap: #93db65;
+  --shadow: #182e31;
+  --frame: #557e80;
+  --axis-text: #45646b;
+  --chart-grid: #d9e6e5;
+}
+
+/* Общие правила и шапка */
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--ink);
+  font:
+    15px/1.45 "Segoe UI",
+    Arial,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+main {
+  width: min(1160px, 96%);
+  margin: 22px auto;
+}
+header,
+.line,
+.bar,
+.flex {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+header,
+.line,
+.bar {
+  justify-content: space-between;
+}
+header {
+  margin-bottom: 18px;
+}
+h1 {
+  font-size: clamp(24px, 4vw, 36px);
+  letter-spacing: -1.2px;
+  line-height: 1.08;
+  margin: 7px 0;
+}
+h2 {
+  font-size: 19px;
+  margin: 0 0 10px;
+}
+p {
+  margin: 7px 0;
+}
+small,
+.small {
+  color: var(--muted);
+  font-size: 13px;
+}
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 16px;
+}
+article,
+aside {
+  min-width: 0;
+  background: var(--paper);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  overflow: hidden;
+  padding: 20px;
+}
+button,
+select {
+  border: 1px solid var(--control);
+  border-radius: 9px;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    600 14px/1.45 "Segoe UI",
+    Arial,
+    sans-serif;
+  padding: 8px 12px;
+  cursor: pointer;
+}
+button:hover {
+  background: var(--hover);
+}
+button.active,
+#play {
+  color: var(--paper);
+  background: var(--teal);
+  border-color: var(--teal);
+}
+input {
+  accent-color: var(--teal);
+  margin: 0;
+  min-width: 0;
+  width: 100%;
+  cursor: pointer;
+}
+a,
+.green,
+summary,
+#part {
+  color: var(--teal);
+}
+.orange {
+  color: var(--rust);
+}
+/* Сцена и управление временем */
+.stage {
+  background: var(--scene);
+  border-radius: 13px;
+  position: relative;
+  overflow: hidden;
+}
+canvas {
+  display: block;
+  width: 100%;
+}
+#path {
+  height: clamp(300px, 39vh, 455px);
+}
+.bar {
+  margin: 15px 0 11px;
+}
+.bar span {
+  white-space: nowrap;
+  font-size: 13px;
+}
+#play {
+  min-width: 116px;
+  touch-action: manipulation;
+}
+#timeline {
+  position: relative;
+  display: flex;
+  flex: 1;
+}
+#mark {
+  position: absolute;
+  top: -3px;
+  height: 22px;
+  border-left: 2px solid var(--cursor);
+  pointer-events: none;
+}
+#time {
+  z-index: 1;
+  background: transparent;
+}
+.jumps {
+  margin-bottom: 13px;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.jumps button {
+  font-size: 13px;
+  padding: 6px 8px;
+}
+#touch {
+  background: var(--contact);
+  border-color: var(--contact-edge);
+  color: var(--contact-text);
+}
+#elapsed {
+  font-size: 13px;
+  color: var(--muted);
+  margin-left: auto;
+}
+/* Показатели и разрез бутылки */
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+.metrics div {
+  background: var(--metric);
+  padding: 10px;
+  border-radius: 10px;
+}
+.metrics b {
+  display: block;
+  font-size: 17px;
+}
+#waterView {
+  padding: 12px 15px;
+  border-radius: 12px;
+  background: var(--panel);
+  margin-top: 12px;
+}
+#waterView .line {
+  font-size: 14px;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.legend {
+  display: flex;
+  gap: 13px;
+  font-size: 13px;
+  flex-wrap: wrap;
+}
+.legend span::before {
+  content: "";
+  display: inline-block;
+  height: 10px;
+  width: 10px;
+  border-radius: 3px;
+  background: var(--water);
+  margin-right: 5px;
+}
+.legend span + span::before {
+  background: var(--air);
+  outline: 1px solid var(--outline);
+}
+#section {
+  height: 148px;
+}
+#out {
+  margin: 16px 0 4px;
+  font-size: 17px;
+  font-weight: 650;
+}
+/* Панель параметров */
+#part {
+  font-weight: 600;
+}
+.flex {
+  flex-wrap: wrap;
+}
+#presets {
+  gap: 5px;
+}
+#presets button {
+  flex: 1;
+  padding: 7px 5px;
+  min-width: 58px;
+  font-size: 13px;
+}
+.ctrl {
+  margin-top: 12px;
+}
+.ctrl label {
+  font-size: 14px;
+  font-weight: 500;
+}
+.ctrl input[type="range"] {
+  display: block;
+  margin: 4px 0 0;
+}
+input[type="number"] {
+  border: 1px solid var(--control);
+  border-radius: 6px;
+  width: 78px;
+  padding: 3px 4px;
+  font: inherit;
+  text-align: right;
+  color: var(--value);
+  font-weight: 600;
+}
+.separator {
+  border-top: 1px solid var(--divider);
+  margin: 15px 0;
+}
+details {
+  margin-top: 14px;
+}
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+/* График и пояснения */
+.eyebrow {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  color: var(--teal);
+}
+.bottom,
+.guide {
+  margin-top: 16px;
+}
+.bottom {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  gap: 24px;
+}
+#chart {
+  height: 185px;
+}
+/* Мобильная версия */
+@media (max-width: 870px) {
+  .grid,
+  .bottom {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  article,
+  aside {
+    padding: 13px;
+  }
+  .metrics {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .bar {
+    flex-wrap: wrap;
+  }
+  .bottom {
+    gap: 9px;
+  }
+  #timeline {
+    order: 4;
+    flex-basis: 100%;
+    margin-top: 5px;
+  }
+  #section {
+    height: 116px;
+  }
+  #elapsed {
+    margin: 1px 0;
+  }
+  #path {
+    height: 320px;
+  }
+  .jumps button {
+    flex-grow: 1;
+  }
+}
+@media (max-width: 500px) {
+  h1 {
+    font-size: 23px;
+  }
+  #waterView {
+    padding: 10px;
+  }
+  .bar {
+    gap: 6px;
+  }
+  .bar button,
+  .bar select {
+    padding: 8px 6px;
+  }
+  #play {
+    min-width: 104px;
+  }
+  .bar span {
+    font-size: 12px;
+  }
+}

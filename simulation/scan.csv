@@ -1,4 +1,4 @@
-ml,n,base,wins,pct,first_win,retries
+ml,throws,bottom_after_one_turn,wins,pct,first_win,retries
 0,2048,0,0,0.0000,0,0
 5,2048,0,0,0.0000,0,0
 10,2048,0,0,0.0000,0,0
