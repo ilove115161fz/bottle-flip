@@ -7,7 +7,7 @@ const here = (...segments) => path.join(__dirname, ...segments);
 // Таблица отчёта содержит два счёта по записям и итог для каждого объёма.
 // Для графика берём только итог, проверив его по обеим записям.
 function readExperiment() {
-  const tex = fs.readFileSync(here("..", "results", "results.tex"), "utf8");
+  const tex = fs.readFileSync(here("..", "experiment", "results.tex"), "utf8");
   const rows = tex
     .replace(/%.*$/gm, "")
     .matchAll(
