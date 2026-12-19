@@ -322,8 +322,8 @@ const RESULTS = {
   extended: { ml: 132, wins: 293, throws: 4096 },
   checkedVolumes: 35,
   experiment: [
-    { ml: 100, wins: 4, throws: 50 },
-    { ml: 135, wins: 7, throws: 50 },
-    { ml: 180, wins: 4, throws: 50 },
+    { ml: 100, wins: 13, throws: 250 },
+    { ml: 135, wins: 47, throws: 250 },
+    { ml: 180, wins: 26, throws: 250 },
   ],
 };

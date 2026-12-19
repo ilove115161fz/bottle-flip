@@ -1,4 +1,4 @@
-"""Расчёт результатов по трём журналам. Требуется Python 3.8 или новее."""
+"""Расчёт результатов по трём журналам и сводке повторных серий. Требуется Python 3.8 или новее."""
 import csv
 from math import comb, sqrt
 from pathlib import Path
@@ -25,33 +25,57 @@ def wilson(k, n, z=1.96):
     return (a-b)/(1+z*z/n), (a+b)/(1+z*z/n)
 
 
-def fisher(a, b, n=N):
-    """Двусторонний точный тест для двух групп одинаковой численности."""
+def load_additional():
+    """Числа из сводки автора. Для новых записей нет поштучной разметки."""
+    counts = {}
+    with (ROOT / "additional.csv").open(encoding="utf-8-sig", newline="") as f:
+        for row in csv.DictReader(f):
+            volume, n, wins = (int(row[key]) for key in ("ml", "throws", "wins"))
+            if volume in counts or not 0 <= wins <= n or n == 0:
+                raise ValueError(row)
+            counts[volume] = (wins, n)
+    if set(counts) != {100, 135, 180}:
+        raise ValueError("Проверьте объёмы повторных серий")
+    return counts
+
+
+def fisher(left, right):
+    """Двусторонний точный тест для серий произвольной длины."""
+    (a, n), (b, m) = left, right
     k = a + b
-    observed = comb(n, a) * comb(n, b)
-    weights = (comb(n, i) * comb(n, k-i)
-               for i in range(max(0, k-n), min(n, k)+1))
-    return sum(w for w in weights if w <= observed) / comb(2*n, k)
+    observed = comb(n, a) * comb(m, b)
+    weights = (comb(n, i) * comb(m, k-i)
+               for i in range(max(0, k-m), min(n, k)+1))
+    return sum(w for w in weights if w <= observed) / comb(n+m, k)
 
 
-def compare(counts):
+def compare(label, counts):
+    print(label)
+    for v, (k, n) in sorted(counts.items()):
+        low, high = wilson(k, n)
+        print(f"{v} ml: {k}/{n} ({k/n:.2%}), Wilson 95% [{low:.2%}, {high:.2%}]")
     tests = sorted((fisher(counts[135], counts[v]), v) for v in (100, 180))
     adjusted = 0
     for i, (p, v) in enumerate(tests):
         adjusted = min(1, max(adjusted, (len(tests)-i) * p))
-        print(f"135 vs {v}: Fisher p={p:.6f}, Holm p={adjusted:.6f}")
+        print(f"135 vs {v}: Fisher p={p:.9g}, Holm p={adjusted:.9g}")
 
 
 if __name__ == "__main__":
-    counts = {}
-    for volume in (100, 135, 180):
-        outcomes = load_series(volume)
-        k = counts[volume] = sum(outcomes[:N])
-        low, high = wilson(k, N)
-        print(f"{volume} ml: {k}/{N} ({k/N:.2%}), Wilson 95% [{low:.2%}, {high:.2%}], "
-              f"total {sum(outcomes)}/{len(outcomes)} ({sum(outcomes)/len(outcomes):.2%})")
-        print("Wins:", [i for i, win in enumerate(outcomes, 1) if win])
-    compare(counts)
-    print("Sensitivity: 180 ml, #41 counted as success")
-    counts[180] += int(not load_series(180)[40])
-    compare(counts)
+    initial, full = {}, {}
+    for v in (100, 135, 180):
+        outcomes = load_series(v)
+        initial[v] = (sum(outcomes[:N]), N)
+        full[v] = (sum(outcomes), len(outcomes))
+        print(v, "Wins:", [i for i, win in enumerate(outcomes, 1) if win])
+    additional = load_additional()
+    # Первые 50 бросков уже включены в полные записи.
+    combined = {v: (k + additional[v][0], n + additional[v][1])
+                for v, (k, n) in full.items()}
+    compare("Первые 50 бросков каждого исходного ролика", initial)
+    alternative = initial.copy()
+    alternative[180] = (initial[180][0] + int(not load_series(180)[40]), N)
+    compare("Если засчитать бросок № 41 при 180 мл", alternative)
+    compare("Исходные записи целиком", full)
+    compare("Новые серии", additional)
+    compare("Все шесть записей", combined)

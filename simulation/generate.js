@@ -5,22 +5,37 @@ const path = require("node:path");
 const here = (...segments) => path.join(__dirname, ...segments);
 const experiment = (name) => here("..", "experiment", name);
 const volumes = [100, 135, 180];
-const throws = 50;
+const initialSize = 50;
 
-// Границы интервала Уилсона в процентах для графика эксперимента.
-function observation(ml, model) {
-  const rows = fs
-    .readFileSync(experiment(ml + "ml-timestamps.csv"), "utf8")
+function loadAdditional() {
+  const [header, ...rows] = fs
+    .readFileSync(experiment("additional.csv"), "utf8")
     .trim()
     .split(/\r?\n/);
-  const result = rows.shift().split(";").indexOf("Результат");
-  const first = rows.slice(0, throws).map((line) => line.split(";")[result]);
-  if (
-    first.length !== throws ||
-    first.some((value) => !["Неудача", "Успех"].includes(value))
-  )
-    throw Error("Проверьте разметку серии " + ml + " мл");
-  const wins = first.filter((value) => value === "Успех").length;
+  if (header !== "video,ml,throws,wins")
+    throw Error("Проверьте заголовок additional.csv");
+  const counts = new Map();
+  for (const row of rows) {
+    const [ml, throws, wins] = row.split(",").slice(1).map(Number);
+    if (
+      !volumes.includes(ml) ||
+      counts.has(ml) ||
+      !Number.isInteger(throws) ||
+      !Number.isInteger(wins) ||
+      throws < 1 ||
+      wins < 0 ||
+      wins > throws
+    )
+      throw Error("Проверьте строку additional.csv " + row);
+    counts.set(ml, { throws, wins });
+  }
+  if (counts.size !== volumes.length)
+    throw Error("Отсутствует повторная серия");
+  return counts;
+}
+
+// Интервал Уилсона для любой длины серии.
+function observation(wins, throws) {
   const p = wins / throws,
     z = 1.96,
     denominator = 1 + (z * z) / throws;
@@ -29,13 +44,51 @@ function observation(ml, model) {
     (z * Math.sqrt((p * (1 - p)) / throws + (z * z) / (4 * throws ** 2))) /
     denominator;
   return {
-    ml,
     throws,
     wins,
     pct: (100 * wins) / throws,
-    model: model.pct,
     minus: ((p - center + margin) * 100).toFixed(5),
     plus: ((center + margin - p) * 100).toFixed(5),
+  };
+}
+
+function comparison(ml, model, extra) {
+  const rows = fs
+    .readFileSync(experiment(ml + "ml-timestamps.csv"), "utf8")
+    .trim()
+    .split(/\r?\n/);
+  const result = rows.shift().split(";").indexOf("Результат");
+  const outcomes = rows.map((line) => line.split(";")[result]);
+  if (
+    outcomes.length < initialSize ||
+    outcomes.some((value) => !["Неудача", "Успех"].includes(value))
+  )
+    throw Error("Проверьте разметку серии " + ml + " мл");
+
+  const wins = (series) => series.filter((value) => value === "Успех").length;
+  const initial = observation(
+    wins(outcomes.slice(0, initialSize)),
+    initialSize,
+  );
+  // Полная первая запись уже содержит первые 50 попыток.
+  const fullWins = wins(outcomes);
+  const total = observation(
+    fullWins + extra.wins,
+    outcomes.length + extra.throws,
+  );
+  return {
+    ml,
+    ...initial,
+    model: model.pct,
+    original_throws: outcomes.length,
+    original_wins: fullWins,
+    new_throws: extra.throws,
+    new_wins: extra.wins,
+    total_throws: total.throws,
+    total_wins: total.wins,
+    total_pct: total.pct,
+    total_minus: total.minus,
+    total_plus: total.plus,
   };
 }
 
@@ -87,13 +140,19 @@ module.exports = function generateData(readRows, serialize) {
   const extended = readRows("validation.csv").filter(
     (row) => row.scenario === "extended",
   );
+  const additional = loadAdditional();
   const points = volumes.map((ml) => {
     const model = scan.find((row) => row.ml === ml);
     if (!model) throw Error(`В scan.csv нет расчёта для ${ml} мл`);
-    return observation(ml, model);
+    return comparison(ml, model, additional.get(ml));
   });
   writePalette();
-  writeChart(scan, extended, points);
+  const totals = points.map(({ ml, total_wins, total_throws }) => ({
+    ml,
+    wins: total_wins,
+    throws: total_throws,
+  }));
+  writeChart(scan, extended, totals);
   fs.writeFileSync(
     experiment("comparison.csv"),
     serialize(points, [
@@ -104,6 +163,15 @@ module.exports = function generateData(readRows, serialize) {
       "model",
       "minus",
       "plus",
+      "original_throws",
+      "original_wins",
+      "new_throws",
+      "new_wins",
+      "total_throws",
+      "total_wins",
+      "total_pct",
+      "total_minus",
+      "total_plus",
     ]),
   );
 };

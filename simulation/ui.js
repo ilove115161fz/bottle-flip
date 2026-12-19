@@ -234,19 +234,16 @@ function renderResults() {
     `Но при проверке ${checkedVolumes} объёмов на ${extended.throws} бросках впереди оказались ${displayMl(extended.ml)} мл (${percent(extended)}).`;
   $("chart-sample").textContent =
     `Кривая посчитана для вместимости ${capacity} мл: на каждый объём взяты одни и те же ${main.throws} бросков со случайным разбросом условий.`;
-  const [best, low, high] = [...experiment].sort((a, b) => rate(b) - rate(a));
-  const score = (point) =>
-    `${point.wins} из ${point.throws} (${percent(point, 0)})`;
-  const description =
-    low.wins === high.wins && low.throws === high.throws
-      ? `При ${best.ml} мл бутылка встала ${best.wins} раз из ${best.throws} (${percent(best, 0)}), при ${low.ml} и ${high.ml} мл — по ${score(low)}.`
-      : experiment
-          .map((point) => `${point.ml} мл — ${score(point)}.`)
-          .join(" ");
+  const description = experiment
+    .map(
+      (point) =>
+        `${point.ml} мл — ${point.wins} из ${point.throws} (${percent(point, 1)}).`,
+    )
+    .join(" ");
   $("chart-experiment").textContent = description;
   $("chart").setAttribute(
     "aria-label",
-    `Зелёная кривая показывает расчёт. ${$("peak").textContent} Эксперимент. ${description}`,
+    `Зелёная кривая показывает расчёт. ${$("peak").textContent} Итог шести серий. ${description}`,
   );
   $("emptyMass").textContent = fmt(Flip.emptyGrams) + " ± 0,1 г";
   $("weighing").textContent =
@@ -497,12 +494,17 @@ function redraw() {
   drawMetrics(f);
 }
 function drawChart() {
+  const maxPct = Math.max(
+    ...SCAN.map(([, pct]) => pct),
+    ...RESULTS.experiment.map(({ wins, throws }) => (100 * wins) / throws),
+  );
+  const scaleMax = Math.max(16, 4 * Math.ceil((maxPct + 1) / 4));
   const { c, W, H } = prepareCanvas("chart"),
     x = (v) => 35 + (v / Flip.defaults.cap) * (W - 72),
-    y = (r) => H - 28 - (r * (H - 51)) / 16;
+    y = (r) => H - 28 - (r * (H - 51)) / scaleMax;
   c.fillStyle = COLORS.muted;
   c.textAlign = "center";
-  for (let j = 0; j <= 16; j += 4) {
+  for (let j = 0; j <= scaleMax; j += 4) {
     drawLine(c, 33, y(j), W - 25, y(j), COLORS.chartGrid);
     c.fillText(j + "%", 14, y(j) + 4);
   }
@@ -515,7 +517,7 @@ function drawChart() {
     drawLine(c, x(v0), y(y0), x(v1), y(y1), COLORS.teal, 2);
   }
   if (p.V <= Flip.defaults.cap) {
-    drawLine(c, x(p.V), y(16), x(p.V), y(0), COLORS.cursor, 1.5);
+    drawLine(c, x(p.V), y(scaleMax), x(p.V), y(0), COLORS.cursor, 1.5);
     c.fillStyle = COLORS.rust;
     c.fillText(displayMl(p.V) + " мл", x(p.V), 13);
   }
