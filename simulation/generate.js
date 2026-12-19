@@ -42,8 +42,22 @@ function peak(rows) {
   return rows.reduce((best, row) => (row.wins > best.wins ? row : best));
 }
 
-// Палитра графиков в теории берётся из тех же переменных, что и в браузере.
-function writePalette() {
+// В Overleaf теория должна компилироваться без файлов из репозитория.
+function updateTheory(scan) {
+  const file = here("..", "theory", "theory.tex");
+  const tex = fs.readFileSync(file, "utf8");
+  const start = "% BEGIN SCAN";
+  const end = "% END SCAN";
+  const before = tex.indexOf(start);
+  const after = tex.indexOf(end);
+  if (
+    before < 0 ||
+    after <= before ||
+    before !== tex.lastIndexOf(start) ||
+    after !== tex.lastIndexOf(end)
+  )
+    throw Error("Проверьте границы блока SCAN в theory.tex");
+
   const css = fs.readFileSync(here("style.css"), "utf8");
   const palette = ["ink", "teal", "mist", "rust"].map((name) => {
     const match = css.match(
@@ -52,7 +66,23 @@ function writePalette() {
     if (!match) throw Error("Ожидается шестизначный цвет --" + name);
     return "\\definecolor{" + name + "}{HTML}{" + match[1].toUpperCase() + "}";
   });
-  fs.writeFileSync(here("..", "palette.tex"), palette.join("\n") + "\n");
+  const coordinates = scan.map(({ ml, pct }) => `(${ml},${pct})`);
+  const lines = [];
+  for (let i = 0; i < coordinates.length; i += 6)
+    lines.push("    " + coordinates.slice(i, i + 6).join(" "));
+
+  const block = [
+    start,
+    ...palette,
+    "\\newcommand{\\plotScan}{%",
+    "  \\addplot[teal,thick,no marks] coordinates {",
+    ...lines,
+    "  };%",
+    "}",
+    end,
+  ].join(tex.includes("\r\n") ? "\r\n" : "\n");
+  const updated = tex.slice(0, before) + block + tex.slice(after + end.length);
+  if (updated !== tex) fs.writeFileSync(file, updated);
 }
 
 function formatPoint({ ml, wins, throws }) {
@@ -86,6 +116,6 @@ module.exports = function generateData(readRows) {
     (row) => row.scenario === "extended",
   );
   const points = readExperiment();
-  writePalette();
+  updateTheory(scan);
   writeChart(scan, extended, points);
 };

@@ -16,7 +16,7 @@
 |---|---|
 | [`simulation/`](simulation/) | Модель ([`model.js`](simulation/model.js)), интерактивный симулятор ([`index.html`](simulation/index.html), [`ui.js`](simulation/ui.js)), скрипты расчёта ([`scan.js`](simulation/scan.js), [`validate.js`](simulation/validate.js)) и таблицы результатов ([`scan.csv`](simulation/scan.csv), [`validation.csv`](simulation/validation.csv)) |
 | [`experiment/`](experiment/) | Шесть видеозаписей, [одностраничный отчёт](experiment/results.pdf) и [самодостаточный файл LaTeX](experiment/results.tex) |
-| [`theory/`](theory/) | Подробный вывод модели: [`theory.pdf`](theory/theory.pdf), исходник [`theory.tex`](theory/theory.tex) |
+| [`theory/`](theory/) | [Вывод модели в PDF](theory/theory.pdf) и [самодостаточный файл LaTeX](theory/theory.tex) |
 
 ## Как посмотреть симуляцию
 
@@ -144,11 +144,15 @@ node scan.js 512 5 '{\"volumes\":[100,135,180,310],\"mean\":{\"w\":15}}'   # с�
 - 4096 бросков на 35 объёмах: 20 лучших объёмов основной сетки, диапазоны 132–140 и 320–328 мл и три опытных объёма;
 - 6 вариантов по 2048 бросков на 29 объёмах: высота, масса тары и радиус опор сдвигаются к нижней и верхней границе погрешности. Вместимость при смене массы тары пересчитывается из разности масс.
 
-**Обновление графиков.** Команды выше сохраняют результаты для сравнения. Чтобы заменить основные таблицы, из папки `simulation` выполните `node scan.js --write`, затем `node validate.js --write`. Если таблицы уже готовы, достаточно `node scan.js --data`. Эта команда собирает [данные графика](simulation/scan-data.js) из `scan.csv`, `validation.csv` и итогов в таблице [результатов](experiment/results.tex). Она также обновляет цвета в [палитре теории](palette.tex) по [style.css](simulation/style.css).
+**Обновление графиков.** Команды выше сохраняют результаты для сравнения. Чтобы заменить основные таблицы, из папки `simulation` выполните `node scan.js --write`, затем `node validate.js --write`. Если таблицы уже готовы, достаточно `node scan.js --data`. Эта команда собирает [данные графика](simulation/scan-data.js) из `scan.csv`, `validation.csv` и итогов в таблице [результатов](experiment/results.tex).
 
-### Как отредактировать отчёт в Overleaf
+Она также переносит точки из `scan.csv` и цвета из [style.css](simulation/style.css) в [theory.tex](theory/theory.tex). В этом файле генератор заменяет только блок между метками `% BEGIN SCAN` и `% END SCAN`. Сохраните обе метки, если планируете обновлять график из репозитория.
 
-Загрузите только [results.tex](experiment/results.tex) в пустой проект, назначьте его главным файлом и выберите **XeLaTeX**. Внутри файла находятся оформление, текст, таблица и график PGFPlots. Если меняете числа, проверьте строки `\seriesrow`, данные графика и выводы в тексте. Для обновления точек в симуляторе сохраните исходник в `experiment/results.tex` и выполните `node scan.js --data` в каталоге `simulation`.
+### Как редактировать документы в Overleaf
+
+Загрузите [theory.tex](theory/theory.tex) или [results.tex](experiment/results.tex) в пустой проект, назначьте загруженный файл главным и выберите **XeLaTeX**. Каждый документ содержит собственные настройки, таблицы и данные графика. Для сборки достаточно одного файла.
+
+В теории основной текст начинается после `\begin{document}`, а координаты графика раздела 13 находятся в команде `\plotScan`. Если меняете результаты эксперимента, проверьте в `results.tex` строки `\seriesrow`, график и выводы. Для обновления точек в симуляторе сохраните этот файл в `experiment/results.tex` и выполните `node scan.js --data` в каталоге `simulation`.
 
 Для локальной сборки обоих PDF с [Tectonic](https://tectonic-typesetting.github.io/) выполните из корня проекта
 
