@@ -241,6 +241,9 @@ function update() {
   drawChart();
 }
 
+// «проверка 35 объёмов», но «проверка 41 объёма».
+const volumesWord = (n) => (n % 10 === 1 && n % 100 !== 11 ? "объёма" : "объёмов");
+
 function renderResults() {
   const { main, extended, checkedVolumes, experiment } = RESULTS;
   const rate = ({ wins, throws }) => (100 * wins) / throws;
@@ -249,7 +252,7 @@ function renderResults() {
   $("peak").textContent =
     `Максимум на сетке у ${displayMl(main.ml)} мл: ${main.wins} удач из ${main.throws} бросков (${percent(main)}).`;
   $("extended").textContent =
-    `Но при проверке ${checkedVolumes} объёмов на ${extended.throws} бросках впереди оказались ${displayMl(extended.ml)} мл (${percent(extended)}).`;
+    `Но при проверке ${checkedVolumes} ${volumesWord(checkedVolumes)} на ${extended.throws} бросках впереди оказались ${displayMl(extended.ml)} мл (${percent(extended)}).`;
   $("chart-sample").textContent =
     `Кривая посчитана для вместимости ${capacity} мл: на каждый объём взяты одни и те же ${main.throws} бросков со случайным разбросом условий.`;
   const description = experiment

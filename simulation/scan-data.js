@@ -319,8 +319,8 @@ const SCAN = [
 
 const RESULTS = {
   main: { ml: 213, wins: 227, throws: 2048 },
-  extended: { ml: 132, wins: 293, throws: 4096 },
-  checkedVolumes: 35,
+  extended: { ml: 225, wins: 449, throws: 4096 },
+  checkedVolumes: 41,
   experiment: [
     { ml: 100, wins: 13, throws: 250 },
     { ml: 135, wins: 47, throws: 250 },
