@@ -10,7 +10,7 @@ const columns = [
   "wins",
   "pct",
   "first_win",
-  "retries",
+  "steps",
 ];
 const file = (name) => path.join(__dirname, name);
 
@@ -22,7 +22,7 @@ function countThrows(ml, throws, options) {
     bottom_after_one_turn: 0,
     wins: 0,
     first_win: 0,
-    retries: 0,
+    steps: 0,
   };
   const mean = { ...Flip.launch, ...options.mean };
   for (let i = 1; i <= throws; i++) {
@@ -34,7 +34,7 @@ function countThrows(ml, throws, options) {
     }
     if (result.hit.firstTouchOnBottomAfterOneTurn)
       stats.bottom_after_one_turn++;
-    stats.retries += result.retry;
+    stats.steps += result.steps;
   }
   stats.pct = ((100 * stats.wins) / throws).toFixed(4);
   return stats;

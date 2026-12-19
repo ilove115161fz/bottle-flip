@@ -38,7 +38,6 @@
   --elapsed: #4a6267;
   --summary: #006954;
   --water-key: #1189cc;
-  --piece: #bfeaff;
 }
 
 * {
@@ -410,4 +409,15 @@ summary {
   #waterView {
     padding: 10px;
   }
+}
+
+#down {
+  display: inline-block;
+  color: var(--teal);
+  font-size: 19px;
+  line-height: 1;
+  vertical-align: middle;
+}
+#spread {
+  margin-top: 6px;
 }

@@ -27,7 +27,7 @@ jobs:
       - name: Подготовить файлы для браузера
         run: |
           mkdir site
-          cp simulation/{index.html,style.css,water-kernel.js,water-solve.js,water-shift.js,water.js,model.js,scan-data.js,ui.js,scan.csv} site/
+          cp simulation/{index.html,style.css,model.js,scan-data.js,ui.js,scan.csv} site/
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: site

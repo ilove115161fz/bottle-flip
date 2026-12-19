@@ -25,7 +25,6 @@ const COLORS = Object.fromEntries(
     "rust",
     "paper",
     "cursor",
-    "piece",
   ].map((name) => {
     const variable = name.replace(
       /[A-Z]/g,
@@ -46,14 +45,13 @@ const OUTCOMES = {
   unstable: "Посадка неустойчива",
 };
 
-const initial = { ...Flip.launch, ...Flip.defaults, V: 135, w: 16.1 },
+const initial = { ...Flip.launch, ...Flip.defaults, V: 135, w: 14.2 },
   p = { ...initial };
 let run,
   playing = false,
   t = 0,
   last = null,
-  frameId = null,
-  pending = 0; // таймер отложенного пересчёта при перетаскивании ползунка
+  frameId = null;
 const defs = [
   {
     panel: "water",
@@ -144,7 +142,13 @@ const defs = [
     step: 0.05,
   },
 ];
-const volumes = RESULTS.experiment.map((point) => point.ml);
+const volumes = [
+  ...new Set([
+    ...RESULTS.experiment.map((point) => point.ml),
+    RESULTS.extended.ml,
+  ]),
+];
+let pending;
 for (const { panel, key, label, min, max, step } of defs) {
   let d = document.createElement("div");
   d.className = "ctrl";
@@ -162,17 +166,18 @@ for (const { panel, key, label, min, max, step } of defs) {
     'r">';
   $(panel).append(d);
   for (const el of d.querySelectorAll("input")) {
-    const slider = el.type === "range";
     Object.assign(el, { min, max, step });
-    el.addEventListener(slider ? "input" : "change", () => {
+    el.addEventListener(el.type === "range" ? "input" : "change", () => {
       if (el.value !== "")
         p[key] = Math.min(+el.max, Math.max(+el.min, +el.value));
-      if (!slider) return update();
-      $(key).value = p[key];
-      scheduleUpdate();
+      if (el.type === "range") {
+        pause();
+        $(key).value = p[key];
+        clearTimeout(pending);
+        pending = setTimeout(update, 90);
+      } else update();
     });
-    // Отпустили ползунок — считаем сразу, не дожидаясь паузы.
-    if (slider)
+    if (el.type === "range")
       el.addEventListener("change", () => {
         if (pending) update();
       });
@@ -226,12 +231,6 @@ function renderTexts() {
     " Н·с.";
   $("mark").style.left = (100 * h.t) / run.t + "%";
 }
-// Расчёт броска занимает до 0,3 с, поэтому пока ползунок тянут, считаем только
-// в паузах: иначе он заметно подтормаживает.
-function scheduleUpdate() {
-  clearTimeout(pending);
-  pending = setTimeout(update, 120);
-}
 function update() {
   clearTimeout(pending);
   pending = 0;
@@ -241,8 +240,8 @@ function update() {
   drawChart();
 }
 
-// «проверка 35 объёмов», но «проверка 41 объёма».
-const volumesWord = (n) => (n % 10 === 1 && n % 100 !== 11 ? "объёма" : "объёмов");
+const volumesWord = (n) =>
+  n % 10 === 1 && n % 100 !== 11 ? "объёма" : "объёмов";
 
 function renderResults() {
   const { main, extended, checkedVolumes, experiment } = RESULTS;
@@ -252,7 +251,7 @@ function renderResults() {
   $("peak").textContent =
     `Максимум на сетке у ${displayMl(main.ml)} мл: ${main.wins} удач из ${main.throws} бросков (${percent(main)}).`;
   $("extended").textContent =
-    `Но при проверке ${checkedVolumes} ${volumesWord(checkedVolumes)} на ${extended.throws} бросках впереди оказались ${displayMl(extended.ml)} мл (${percent(extended)}).`;
+    `При проверке ${checkedVolumes} ${volumesWord(checkedVolumes)} на ${extended.throws} бросках максимум дали ${displayMl(extended.ml)} мл (${percent(extended)}).`;
   $("chart-sample").textContent =
     `Кривая посчитана для вместимости ${capacity} мл: на каждый объём взяты одни и те же ${main.throws} бросков со случайным разбросом условий.`;
   const description = experiment
@@ -298,8 +297,8 @@ function drawLine(c, x, y, X, Y, color, width = 1) {
 // Восстанавливаем границу по точкам воды, сохраняя долю заполнения.
 // Растр используется только для показа, поэтому размер экрана не влияет на расчёт.
 const liquid = document.createElement("canvas"),
-  cw = 48,
-  ch = 168;
+  cw = 68,
+  ch = 232;
 liquid.width = cw;
 liquid.height = ch;
 const ctx = liquid.getContext("2d"),
@@ -314,8 +313,8 @@ function drawWater(f) {
     return;
   }
   field.fill(0);
-  const sig = 3.5,
-    r = 10;
+  const sig = 4.8,
+    r = 14;
   for (let k = 0; k < f.mx.length; k++) {
     const x = cw * (0.5 + (0.5 * f.mx[k]) / run.R),
       y = ch * (0.5 - f.mz[k] / (2 * run.A));
@@ -340,18 +339,6 @@ function drawWater(f) {
     }
   ctx.putImageData(img, 0, 0);
 }
-// После касания вода считается отдельными кусками, поэтому показываем и их.
-// place переводит координаты куска в бутылке в координаты текущего холста.
-function drawPieces(c, f, place, radius) {
-  if (f.t < run.hit.t - 1e-9 || !p.V || p.V === p.cap) return;
-  c.fillStyle = COLORS.piece;
-  for (let i = 0; i < f.mx.length; i++) {
-    const [x, y] = place(f.mx[i], f.mz[i]);
-    c.beginPath();
-    c.arc(x, y, radius, 0, 2 * Math.PI);
-    c.fill();
-  }
-}
 function drawSection(f) {
   const { W, H, c } = prepareCanvas("section");
   const w = Math.min(W - 10, ((H - 28) * run.A) / run.R),
@@ -363,16 +350,6 @@ function drawSection(f) {
   c.rotate(Math.PI / 2);
   c.drawImage(liquid, 0, 0, h, w);
   c.restore();
-  // Дно слева: ось z бутылки идёт по горизонтали холста, ось x — по вертикали.
-  drawPieces(
-    c,
-    f,
-    (x, z) => [
-      left + (w * (z + run.A)) / (2 * run.A),
-      top + (h * (x + run.R)) / (2 * run.R),
-    ],
-    (0.55 * run.pieceRadius * w) / (2 * run.A),
-  );
   c.strokeStyle = COLORS.frame;
   c.lineWidth = 1;
   c.strokeRect(left, top, w, h);
@@ -388,6 +365,9 @@ function drawSection(f) {
   }
 }
 function describeWater(f) {
+  $("down").style.transform = `rotate(${f.th + Math.PI}rad)`;
+  $("mesh").textContent = `Сетка ${run.nx} × ${run.nz} · ${f.mx.length} частиц`;
+
   $("spread").textContent = p.V
     ? "Центр массы воды в " +
       fmt(f.zw * 100) +
@@ -477,13 +457,6 @@ function drawBottle(f, { c, X, Y, sc }) {
   c.save();
   c.clip(body);
   c.drawImage(liquid, -33, -1000 * (run.zb + run.A), 66, 2000 * run.A);
-  // Полость на рисунке растянута по ширине бутылки, куски растягиваем так же.
-  drawPieces(
-    c,
-    f,
-    (x, z) => [(33 * x) / run.R, -1000 * (run.zb + z)],
-    550 * run.pieceRadius,
-  );
   c.restore();
   c.lineJoin = "round";
   c.lineWidth = 1100 / sc;
@@ -510,7 +483,7 @@ function drawMetrics(f) {
     " с";
   $("metrics").innerHTML = [
     ["Поворот оси", fmt(f.th / Flip.rad, 0) + "°"],
-    ["Вращение", fmt(f.w) + " рад/с"],
+    ["Вращение", fmt(Math.abs(f.w) < 0.05 ? 0 : f.w) + " рад/с"],
     ["ЦМ от дна", fmt(f.z * 100) + " см"],
     ["Импульс стола", fmt(f.impulse, 2) + " Н·с"],
   ]
@@ -549,6 +522,12 @@ function drawChart() {
     const [v0, y0] = SCAN[i - 1],
       [v1, y1] = SCAN[i];
     drawLine(c, x(v0), y(y0), x(v1), y(y1), COLORS.teal, 2);
+  }
+  for (const [ml, pct] of SCAN) {
+    c.beginPath();
+    c.arc(x(ml), y(pct), 2.1, 0, 2 * Math.PI);
+    c.fillStyle = COLORS.teal;
+    c.fill();
   }
   if (p.V <= Flip.defaults.cap) {
     drawLine(c, x(p.V), y(scaleMax), x(p.V), y(0), COLORS.cursor, 1.5);

@@ -16,7 +16,7 @@ if (isMainThread) {
     return;
   }
   const write = process.argv[2] === "--write";
-  const n = write ? 2048 : Number(process.argv[2] || 2048),
+  const n = write ? 384 : Number(process.argv[2] || 384),
     step = Number(process.argv[3] || 10),
     p = JSON.parse(process.argv[4] || "{}");
   const special = write || process.argv.length === 2;
@@ -26,7 +26,12 @@ if (isMainThread) {
   const volumes = p.volumes || [
     ...new Set(
       special
-        ? [...range(0, cap, 5), ...range(110, 370, 1), cap]
+        ? [
+            ...range(0, cap, 20),
+            ...range(120, 400, 10),
+            ...range(135, 235, 5),
+            cap,
+          ]
         : [...range(0, cap, step), cap],
     ),
   ];
