@@ -1,10 +1,14 @@
-// node scan.js 2048 10 '{}' > scan.csv
+// node scan.js > scan.csv
 const {Worker,isMainThread,parentPort,workerData}=require('node:worker_threads');
 const F=require('./model.js');
 if(isMainThread){
  const n=Number(process.argv[2]||2048),step=Number(process.argv[3]||10),p=JSON.parse(process.argv[4]||'{}');
  const special=process.argv.length===2;
- const cap=p.cap||F.defaults.cap,volumes=p.volumes||(special?[...new Set([...Array.from({length:Math.floor(cap/5)+1},(_,i)=>5*i),...Array.from({length:26},(_,i)=>120+i),...Array.from({length:31},(_,i)=>290+i)])]:null)||Array.from({length:Math.ceil(cap/step)+1},(_,i)=>Math.min(i*step,cap));
+ const cap=p.cap||F.defaults.cap;
+ const range=(a,b,h)=>Array.from({length:Math.floor((b-a)/h)+1},(_,i)=>a+h*i);
+ const volumes=p.volumes||[...new Set(special
+   ? [...range(0,cap,5),...range(110,370,1),cap]
+   : [...range(0,cap,step),cap])];
  const rows=[],jobs=volumes.slice();
  const size=Math.min(jobs.length,20,require('node:os').availableParallelism());
  let done=0;

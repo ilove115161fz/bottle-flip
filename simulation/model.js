@@ -30,7 +30,9 @@ function geometry(height=232,b=.024){
 }
 const nominal=geometry();
 const launch={h:.40,v:2.8,a:84,w:18,tilt:0,az:18};
-const defaults={cap:5*Math.round(nominal.volume/5),height:232,mb:.0265,e:.12,mu:.4,b:.024,spin:0,dt:.002,nx:7,eps:.002};
+// Weighings in grams with the cap fitted. Water density is 1 g/ml in this model.
+const fullGrams=552.8,emptyGrams=26.5;
+const defaults={cap:fullGrams-emptyGrams,height:232,mb:emptyGrams/1000,e:.12,mu:.4,b:.024,spin:0,dt:.002,nx:7,eps:.002};
 const vec=n=>new Float64Array(n),clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
 const wrap=x=>Math.atan2(Math.sin(x),Math.cos(x));
 function halton(i,b){let x=0,d=1;while(i){d/=b;x+=d*(i%b);i=Math.floor(i/b)}return x}
@@ -418,6 +420,6 @@ function integrate(V,L={},opt={},record=true){
  }
  return {win,hit,remap,shift,waterJ,frames,t,maxDrift,error,maxE,impulse,settledAt,tip,R,A,zb,nx,nz,V,p,left,right};
 }
-return {simulate,defaults,launch,geometry,profile:nominal.profile,sample,wrap,rad,zb:nominal.zb,g};
+return {simulate,defaults,fullGrams,emptyGrams,launch,geometry,profile:nominal.profile,sample,wrap,rad,zb:nominal.zb,g};
 })();
 if(typeof module!=='undefined')module.exports=Flip;
