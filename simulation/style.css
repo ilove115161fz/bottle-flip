@@ -288,6 +288,15 @@ header {
   background: var(--paper);
   outline: 1px solid var(--outline);
 }
+#waterView .markers {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+#markers {
+  width: auto;
+}
 #section {
   height: 148px;
 }

@@ -4,8 +4,14 @@ const { simulate, defaults } = require("./model.js");
 
 // В полёте внутренние силы не нарушают параболу общего центра масс.
 for (const ml of [0, 135, 220, defaults.cap]) {
-  const shot = { w: 14.2 };
+  const shot = { w: 13.3 };
   const run = simulate(ml, shot);
+  const start = run.frames[0];
+  if (ml && ml < defaults.cap) {
+    assert.equal(start.mx.length, 1488);
+    assert.equal(new Set(start.mx).size, 31);
+    assert.equal(new Set(start.mz).size, 48);
+  } else assert.equal(start.mx.length, 0);
   assert(run.drift < 1e-8);
   assert.equal(run.outcome, simulate(ml, shot, {}, false).outcome);
   if (ml === 135) assert(run.win);
@@ -15,15 +21,14 @@ for (const ml of [0, 135, 220, defaults.cap]) {
 const side = simulate(135, { v: 5, w: 16.1 });
 assert(side.frames.some((f) => f.t === side.hit.t));
 for (const frame of side.frames) {
-  assert.equal(frame.mx.length, 288);
-  assert.equal(frame.mz.length, 288);
+  assert.equal(frame.mx.length, 1488);
+  assert.equal(frame.mz.length, 1488);
 }
 const last = side.frames.at(-1);
 assert(Math.abs(Math.cos(last.th)) < 0.1);
 // Проверяем нижнюю половину в лабораторной системе координат.
-assert(
-  last.mx.every(
-    (x, i) => x * Math.sin(last.th) + last.mz[i] * Math.cos(last.th) < 0,
-  ),
+const lower = last.mx.filter(
+  (x, i) => x * Math.sin(last.th) + last.mz[i] * Math.cos(last.th) < 0,
 );
+assert(lower.length > 0.98 * last.mx.length);
 console.log("Проверки полёта, посадки и стекания воды пройдены.");

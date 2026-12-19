@@ -45,7 +45,7 @@ const OUTCOMES = {
   unstable: "Посадка неустойчива",
 };
 
-const initial = { ...Flip.launch, ...Flip.defaults, V: 135, w: 14.2 },
+const initial = { ...Flip.launch, ...Flip.defaults, V: 135, w: 13.3 },
   p = { ...initial };
 let run,
   playing = false,
@@ -249,7 +249,7 @@ function renderResults() {
   const percent = (point, digits = 2) => fmt(rate(point), digits) + " %";
   const capacity = displayMl(Flip.defaults.cap);
   $("peak").textContent =
-    `Максимум на сетке у ${displayMl(main.ml)} мл: ${main.wins} удач из ${main.throws} бросков (${percent(main)}).`;
+    `Максимум на сетке у ${displayMl(main.ml)} мл. Удачных посадок ${main.wins} из ${main.throws} бросков (${percent(main)}).`;
   $("extended").textContent =
     `При проверке ${checkedVolumes} ${volumesWord(checkedVolumes)} на ${extended.throws} бросках максимум дали ${displayMl(extended.ml)} мл (${percent(extended)}).`;
   $("chart-sample").textContent =
@@ -313,19 +313,22 @@ function drawWater(f) {
     return;
   }
   field.fill(0);
-  const sig = 4.8,
-    r = 14;
+  // Ядро сглаживания соответствует расстоянию между частицами на растре.
+  const sig = Math.max(1.2, 1.25 * Math.sqrt((cw * ch * fill) / f.mx.length)),
+    r = Math.ceil(3 * sig),
+    weight = new Float32Array(2 * r + 1);
   for (let k = 0; k < f.mx.length; k++) {
     const x = cw * (0.5 + (0.5 * f.mx[k]) / run.R),
       y = ch * (0.5 - f.mz[k] / (2 * run.A));
+    const start = Math.floor(x) - r;
+    for (let i = 0; i < weight.length; i++)
+      weight[i] = Math.exp(-(((start + i + 0.5 - x) / sig) ** 2) / 2);
     for (let j = Math.floor(y) - r; j <= Math.floor(y) + r; j++) {
       const yy = j < 0 ? -1 - j : j >= ch ? 2 * ch - 1 - j : j;
-      const d = (j + 0.5 - y) ** 2;
+      const d = Math.exp(-(((j + 0.5 - y) / sig) ** 2) / 2);
       for (let i = Math.floor(x) - r; i <= Math.floor(x) + r; i++) {
         const xx = i < 0 ? -1 - i : i >= cw ? 2 * cw - 1 - i : i;
-        field[yy * cw + xx] += Math.exp(
-          -((i + 0.5 - x) ** 2 + d) / (2 * sig * sig),
-        );
+        field[yy * cw + xx] += weight[i - start] * d;
       }
     }
   }
@@ -348,7 +351,27 @@ function drawSection(f) {
   c.save();
   c.translate(left + w, top);
   c.rotate(Math.PI / 2);
-  c.drawImage(liquid, 0, 0, h, w);
+  if ($("markers").checked && f.mx.length) {
+    // Здесь видны сами расчётные точки, без восстановления контура.
+    c.fillStyle = COLORS.air;
+    c.fillRect(0, 0, h, w);
+    c.fillStyle = COLORS.water;
+    const radius = Math.max(
+      0.55,
+      Math.min(
+        1.5,
+        0.37 * Math.sqrt((h * w * run.V) / (run.p.cap * f.mx.length)),
+      ),
+    );
+    c.beginPath();
+    for (let i = 0; i < f.mx.length; i++) {
+      const x = h * (0.5 + f.mx[i] / (2 * run.R)),
+        y = w * (0.5 - f.mz[i] / (2 * run.A));
+      c.moveTo(x + radius, y);
+      c.arc(x, y, radius, 0, 2 * Math.PI);
+    }
+    c.fill();
+  } else c.drawImage(liquid, 0, 0, h, w);
   c.restore();
   c.strokeStyle = COLORS.frame;
   c.lineWidth = 1;
@@ -366,7 +389,10 @@ function drawSection(f) {
 }
 function describeWater(f) {
   $("down").style.transform = `rotate(${f.th + Math.PI}rad)`;
-  $("mesh").textContent = `Сетка ${run.nx} × ${run.nz} · ${f.mx.length} частиц`;
+  $("markers").disabled = !f.mx.length;
+  $("mesh").textContent = f.mx.length
+    ? `${run.p.particleCols} × ${run.p.particleRows} · ${f.mx.length} частиц`
+    : "Без свободной поверхности";
 
   $("spread").textContent = p.V
     ? "Центр массы воды в " +
@@ -586,7 +612,9 @@ $("time").oninput = () => {
   pause();
   redraw();
 };
+$("markers").onchange = () => drawSection(state(t));
 $("reset").onclick = () => {
+  $("markers").checked = false;
   Object.assign(p, initial);
   update();
 };

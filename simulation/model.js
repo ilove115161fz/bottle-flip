@@ -84,6 +84,8 @@ const Flip = (() => {
     iterations: 24,
     pic: 0.12,
     nx: 9,
+    particleCols: 31,
+    particleRows: 48,
     eps: 0.002,
   };
   const vec = (n) => new Float64Array(n),
@@ -142,10 +144,20 @@ const Flip = (() => {
     // В пределе без воздуха используем инерцию полного сосуда.
     const shell = wet ? mb : M,
       J = mb * jb + (wet ? 0 : (m * (R * R + A * A)) / 3);
-    const rows = Math.max(1, Math.round(2 * nz * fill)),
-      N = wet ? 2 * nx * rows : 0;
+    // Сетка частиц занимает начальный слой воды, сетка давления — всю полость.
+    const cols = p.particleCols,
+      rows = p.particleRows,
+      N = wet ? cols * rows : 0;
+    if (
+      ![nx, nz, cols, rows].every((v) => Number.isInteger(v) && v > 0) ||
+      nz < 3
+    )
+      throw Error("Проверьте размеры сеток");
     const dm = N ? m / N : 0,
       cellMass = (cap * 0.001) / (nx * nz);
+    // Масса частицы зависит от объёма. Пороги соответствуют заполнению
+    // 50 % для ячейки жидкости и 95 % для отрыва от стенки.
+    const perCell = wet ? cellMass / dm : 0;
     const x = vec(N),
       z = vec(N),
       u = vec(N),
@@ -193,8 +205,8 @@ const Flip = (() => {
     );
     const contacts = [];
     for (let i = 0; i < N; i++) {
-      const a = ((i % (2 * nx)) + 0.5) / nx - 1,
-        b = (2 * (Math.floor(i / (2 * nx)) + 0.5)) / rows - 1;
+      const a = (2 * ((i % cols) + 0.5)) / cols - 1,
+        b = (2 * (Math.floor(i / cols) + 0.5)) / rows - 1;
       x[i] = a * R;
       z[i] = -A + A * fill * (1 + b);
       u[i] = -W * z[i] + p.spin * W * R * (1 - a * a) * b;
@@ -333,7 +345,7 @@ const Flip = (() => {
         splat(gz, wz, iz[i], hx[i], fz[i], v[i] - B - W * x[i]);
       }
       for (let k = 0; k < len; k++) {
-        if (occ[k] >= 2) active[count++] = k;
+        if (occ[k] >= 0.5 * perCell) active[count++] = k;
         if (wx[k]) gx[k] /= wx[k];
         if (wz[k]) gz[k] /= wz[k];
       }
@@ -420,7 +432,8 @@ const Flip = (() => {
             az[k] * (B - v0) +
             lever[k] * (W - w0);
           let d = -div * inverse[k] * 1.38;
-          if ((ax[k] || az[k]) && occ[k] < 3.8) d = Math.max(-pressure[k], d);
+          if ((ax[k] || az[k]) && occ[k] < 0.95 * perCell)
+            d = Math.max(-pressure[k], d);
           pressure[k] += d;
           if (ax[k] !== 1) gx[k + 1] += d;
           if (ax[k] !== -1) gx[k] -= d;
@@ -451,7 +464,7 @@ const Flip = (() => {
             (gx[k + 1] - gx[k] + ratio * (gz[k + stride] - gz[k])) / dx;
           if (
             (ax[k] || az[k]) &&
-            occ[k] < 3.8 &&
+            occ[k] < 0.95 * perCell &&
             pressure[k] === 0 &&
             residual > 0
           )
@@ -460,18 +473,23 @@ const Flip = (() => {
         }
     }
     // Сглаживаем только слишком близкие пары. Смещения взаимно противоположны.
-    const head = index(len),
-      next = index(N);
+    // Для поиска соседей используем ячейки размером с расстояние между
+    // частицами. Размер сетки давления не влияет на радиус раздвигания.
+    const distance = wet ? 1.07 * Math.sqrt((2 * R * H * fill) / N) : 0,
+      d2 = distance * distance,
+      bucket = Math.max(distance, (2 * R) / 96),
+      pitch = Math.ceil((2 * R) / bucket) + 2,
+      head = index(pitch * (Math.ceil(H / bucket) + 2)),
+      next = index(N),
+      margin = Math.min(0.4 * distance, (0.5 * H * fill) / rows);
     function separate() {
       head.fill(-1);
-      const distance = 0.535 * Math.min(dx, dz),
-        d2 = distance * distance;
       for (let i = 0; i < N; i++) {
         const k =
-          (1 + clamp(Math.floor((z[i] + A) / dz), 0, nz - 1)) * stride +
+          (1 + Math.floor((z[i] + A) / bucket)) * pitch +
           1 +
-          clamp(Math.floor((x[i] + R) / dx), 0, nx - 1);
-        for (let a = -stride; a <= stride; a += stride)
+          Math.floor((x[i] + R) / bucket);
+        for (let a = -pitch; a <= pitch; a += pitch)
           for (let b = -1; b <= 1; b++) {
             for (let j = head[k + a + b]; j >= 0; j = next[j]) {
               const rx = x[i] - x[j],
@@ -526,8 +544,8 @@ const Flip = (() => {
         const rx = a + u0 - U + (W - w0) * z[i],
           rz = b + v0 - B - (W - w0) * x[i];
         maxVel = Math.max(maxVel, Math.abs(rx), Math.abs(rz));
-        x[i] = clamp(x[i] + h * rx, -R + 0.2 * dx, R - 0.2 * dx);
-        z[i] = clamp(z[i] + h * rz, -A + 0.2 * dz, A - 0.2 * dz);
+        x[i] = clamp(x[i] + h * rx, -R + margin, R - margin);
+        z[i] = clamp(z[i] + h * rz, -A + margin, A - margin);
         u[i] = q;
         v[i] = r;
       }
@@ -538,8 +556,8 @@ const Flip = (() => {
       const axg = -g * h * s,
         azg = -g * h * c;
       for (let i = 0; i < N; i++) {
-        x[i] = clamp(x[i], -R + 0.2 * dx, R - 0.2 * dx);
-        z[i] = clamp(z[i], -A + 0.2 * dz, A - 0.2 * dz);
+        x[i] = clamp(x[i], -R + margin, R - margin);
+        z[i] = clamp(z[i], -A + margin, A - margin);
         const a = ct * u[i] + st * v[i] + axg,
           b = ct * v[i] - st * u[i] + azg;
         u[i] = a;
