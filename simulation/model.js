@@ -80,40 +80,25 @@ const Flip = (() => {
     mu: 0.4,
     b: 0.024,
     spin: 0,
-    dt: 0.002,
+    dt: 0.0005,
     iterations: 24,
+    // Доли, заданные для опорного интервала 2 мс.
     pic: 0.12,
+    separation: 0.41,
     nx: 9,
     particleCols: 31,
     particleRows: 48,
-    eps: 0.002,
+    // Лимит времени наблюдения после удара, не требование к длительности стойки.
+    observation: 5,
+    maxSweeps: 768,
+    divergenceTolerance: 0.1,
+    // Ограничения переноса в единицах расстояния между частицами и радианах.
+    cfl: 0.175,
+    turnLimit: 0.005,
   };
   const vec = (n) => new Float64Array(n),
     clamp = (x, a, b) => Math.min(b, Math.max(a, x));
   const wrap = (x) => Math.atan2(Math.sin(x), Math.cos(x));
-  // Обращаем цифры индекса в заданном основании для равномерного покрытия интервала.
-  function halton(index, base) {
-    let value = 0,
-      weight = 1;
-    while (index) {
-      weight /= base;
-      value += weight * (index % base);
-      index = Math.floor(index / base);
-    }
-    return value;
-  }
-  // Один индекс Холтона задаёт одинаковые условия для всех объёмов.
-  function sample(i, mean = launch, scale = 1) {
-    const r = (b, w) => scale * w * (2 * halton(i, b) - 1);
-    return {
-      w: mean.w + r(2, 4),
-      v: mean.v + r(3, 0.4),
-      a: mean.a + r(5, 6),
-      h: mean.h + r(7, 0.1),
-      tilt: mean.tilt + r(11, 12),
-      az: 72 * halton(i, 13),
-    };
-  }
   function classifyOutcome({ hit, tippedOver, win }) {
     if (Math.abs(hit.turns) !== 1) return "wrong_turns";
     if (!hit.base) return "not_on_bottom";
@@ -125,11 +110,29 @@ const Flip = (() => {
   // x,z — координаты маркеров в бутылке, u,v — абсолютные скорости в её базисе.
   // На каждом шаге давление и контакт со столом меняют скорость одной оболочки.
   // Вода не переходит на другую модель после удара.
+  // У изолированной пары за 2 мс остаётся 1−2a исходного дефицита расстояния.
+  // Для PIC аналогично масштабируем остаток скорости, не разрешённый сеткой.
+  const referenceTime = 0.002;
+  function relaxation(fraction, h) {
+    return -Math.expm1(Math.log1p(-fraction) * (h / referenceTime));
+  }
   function simulate(V, options = {}, override = {}, record = true) {
     const p = { ...launch, ...defaults, ...options, ...override };
     const { cap, mb, nx, dt, iterations, pic } = p;
     if (!(V >= 0 && V <= cap && nx >= 3 && dt > 0 && iterations > 0))
       throw Error("Проверьте параметры модели");
+    if (!(pic >= 0 && pic <= 1 && p.separation >= 0 && p.separation < 0.5))
+      throw Error("Проверьте коэффициенты сглаживания");
+    if (
+      !(
+        p.observation > 0 &&
+        p.turnLimit > 0 &&
+        p.cfl > 0 &&
+        p.maxSweeps > 0 &&
+        p.divergenceTolerance > 0
+      )
+    )
+      throw Error("Проверьте параметры контроля шага");
     const { H, zb, jb, profile } = geometry(p.height, p.b);
     const A = H / 2,
       R = Math.sqrt((cap * 1e-6) / (Math.PI * H)),
@@ -187,6 +190,10 @@ const Flip = (() => {
       steps = 0,
       drift = 0,
       maxDiv = 0;
+    let flightSteps = 0,
+      driveSteps = 0,
+      peakGain = 0,
+      angleDrift = 0;
     const foot = (angle) =>
       p.b * Math.cos(rad * Math.abs((((angle % 72) + 108) % 72) - 36));
     const left = foot(p.az + 36),
@@ -271,6 +278,10 @@ const Flip = (() => {
       lever = vec(len),
       inverse = vec(len),
       pressure = vec(len);
+    // Пока бутылка в руке, её движение задаёт видеозапись.
+    // Реакцию давления принимает рука, а не свободный корпус.
+    let held = false;
+    const fixed = vec(len);
     const ix = index(N),
       iz = index(N),
       fx = vec(N),
@@ -286,6 +297,7 @@ const Flip = (() => {
         lever[k] = ((i + 0.5) * dx - R) * az[k] - ((j + 0.5) * dz - A) * ax[k];
         const fluid =
           2 - Math.abs(ax[k]) + ratio * (2 * ratio - Math.abs(az[k]));
+        fixed[k] = 1 / fluid;
         inverse[k] =
           1 /
           (fluid +
@@ -418,8 +430,33 @@ const Flip = (() => {
     }
     // Проекция на нулевую дивергенцию. В воздухе давление равно нулю.
     // Граничный импульс одновременно меняет поступательную и угловую скорости тары.
+    let totalSweeps = 0,
+      pressureMisses = 0;
+    function residual(u0, v0, w0) {
+      let peak = 0;
+      for (let n = 0; n < count; n++) {
+        const k = active[n];
+        const div =
+          gx[k + 1] -
+          gx[k] +
+          ratio * (gz[k + stride] - gz[k]) +
+          ax[k] * (U - u0) +
+          az[k] * (B - v0) +
+          lever[k] * (W - w0);
+        if (
+          (ax[k] || az[k]) &&
+          occ[k] < 0.95 * perCell &&
+          pressure[k] === 0 &&
+          div > 0
+        )
+          continue;
+        peak = Math.max(peak, Math.abs(div) / dx);
+      }
+      return peak;
+    }
     function project(u0, v0, w0) {
-      const sweeps = contacts.length ? iterations * 2 : iterations;
+      const minimum = contacts.length ? iterations * 2 : iterations;
+      const sweeps = Math.max(p.maxSweeps, minimum);
       for (let pass = 0; pass < sweeps; pass++) {
         if (contacts.length) table();
         for (let n = 0; n < count; n++) {
@@ -431,7 +468,7 @@ const Flip = (() => {
             ax[k] * (U - u0) +
             az[k] * (B - v0) +
             lever[k] * (W - w0);
-          let d = -div * inverse[k] * 1.38;
+          let d = -div * (held ? fixed[k] : inverse[k]) * 1.38;
           if ((ax[k] || az[k]) && occ[k] < 0.95 * perCell)
             d = Math.max(-pressure[k], d);
           pressure[k] += d;
@@ -439,10 +476,22 @@ const Flip = (() => {
           if (ax[k] !== -1) gx[k] -= d;
           if (az[k] !== ratio) gz[k + stride] += ratio * d;
           if (az[k] !== -ratio) gz[k] -= ratio * d;
-          if (ax[k] || az[k]) {
+          if (!held && (ax[k] || az[k])) {
             U += (ax[k] * cellMass * d) / shell;
             B += (az[k] * cellMass * d) / shell;
             W += (lever[k] * cellMass * d) / J;
+          }
+        }
+        totalSweeps++;
+        if (
+          pass + 1 >= minimum &&
+          ((pass + 1) % 8 === 0 || pass + 1 === sweeps)
+        ) {
+          const err = residual(u0, v0, w0);
+          if (err <= p.divergenceTolerance || pass + 1 === sweeps) {
+            maxDiv = Math.max(maxDiv, err);
+            if (err > p.divergenceTolerance) pressureMisses++;
+            break;
           }
         }
       }
@@ -457,20 +506,6 @@ const Flip = (() => {
         bottom += pressure[stride + i];
       }
       if (hit) waterJ += Math.max(0, bottom * cellMass * ratio);
-      if (record)
-        for (let n = 0; n < count; n++) {
-          const k = active[n];
-          const residual =
-            (gx[k + 1] - gx[k] + ratio * (gz[k + stride] - gz[k])) / dx;
-          if (
-            (ax[k] || az[k]) &&
-            occ[k] < 0.95 * perCell &&
-            pressure[k] === 0 &&
-            residual > 0
-          )
-            continue;
-          maxDiv = Math.max(maxDiv, Math.abs(residual));
-        }
     }
     // Сглаживаем только слишком близкие пары. Смещения взаимно противоположны.
     // Для поиска соседей используем ячейки размером с расстояние между
@@ -482,7 +517,8 @@ const Flip = (() => {
       head = index(pitch * (Math.ceil(H / bucket) + 2)),
       next = index(N),
       margin = Math.min(0.4 * distance, (0.5 * H * fill) / rows);
-    function separate() {
+    function separate(h) {
+      const shift = relaxation(2 * p.separation, h) / 2;
       head.fill(-1);
       for (let i = 0; i < N; i++) {
         const k =
@@ -496,7 +532,7 @@ const Flip = (() => {
                 rz = z[i] - z[j],
                 r2 = rx * rx + rz * rz;
               if (r2 >= d2 || r2 < 1e-20) continue;
-              const w = 0.41 * (distance / Math.sqrt(r2) - 1);
+              const w = shift * (distance / Math.sqrt(r2) - 1);
               x[i] += w * rx;
               z[i] += w * rz;
               x[j] -= w * rx;
@@ -507,7 +543,7 @@ const Flip = (() => {
         head[k] = i;
       }
     }
-    function advance(h) {
+    function advance(h, prescribedTurn) {
       const u0 = U,
         v0 = B,
         w0 = W;
@@ -530,17 +566,18 @@ const Flip = (() => {
       if (hit && hit.t === t) {
         hit.J = impulse;
       }
-      const turn = h * W,
+      const turn = prescribedTurn ?? h * W,
         ct = Math.cos(turn),
         st = Math.sin(turn);
       let maxVel = 0;
+      const memory = 1 - relaxation(pic, h);
       for (let i = 0; i < N; i++) {
         const a = interp(gx, ix[i], fx[i], hz[i]),
           b = interp(gz, iz[i], hx[i], fz[i]);
         const du = u[i] - u0 + w0 * z[i] - interp(oldX, ix[i], fx[i], hz[i]);
         const dv = v[i] - v0 - w0 * x[i] - interp(oldZ, iz[i], hx[i], fz[i]);
-        let q = u0 - w0 * z[i] + a + (1 - pic) * du,
-          r = v0 + w0 * x[i] + b + (1 - pic) * dv;
+        let q = u0 - w0 * z[i] + a + memory * du,
+          r = v0 + w0 * x[i] + b + memory * dv;
         const rx = a + u0 - U + (W - w0) * z[i],
           rz = b + v0 - B - (W - w0) * x[i];
         maxVel = Math.max(maxVel, Math.abs(rx), Math.abs(rz));
@@ -549,7 +586,7 @@ const Flip = (() => {
         u[i] = q;
         v[i] = r;
       }
-      if (wet) separate();
+      if (wet) separate(h);
       th += turn;
       c = Math.cos(th);
       s = Math.sin(th);
@@ -563,6 +600,7 @@ const Flip = (() => {
         u[i] = a;
         v[i] = b;
       }
+      if (held) return maxVel;
       const a = ct * U + st * B + axg;
       B = ct * B - st * U + azg;
       U = a;
@@ -623,8 +661,114 @@ const Flip = (() => {
     }
     let vmax = 0,
       last = -1;
-    while (t < 5) {
+    // Точность движения стенки и переноса воды задают независимые ограничения.
+    // dt остаётся верхней границей. Нулевые скорости не сокращают шаг.
+    function timeStep() {
+      const spacing = wet ? Math.min(distance, dx, dz) : Math.min(dx, dz);
+      // Плавное совместное ограничение не даёт скачков при смене
+      // ведущего ограничения. Все три слагаемых имеют размерность с⁻².
+      return (
+        1 /
+        Math.sqrt(
+          1 / (dt * dt) +
+            (W / p.turnLimit) ** 2 +
+            (vmax / (p.cfl * spacing)) ** 2,
+        )
+      );
+    }
+    // Время отсчитывается от выпуска. Коэффициенты задают движение
+    // в системе, где поступательная скорость корпуса при выпуске нулевая.
+    // Постоянный перенос после интегрирования согласует скорость общего ЦМ
+    // с параболой полёта без изменения относительных скоростей жидкости.
+    function driveByHand({ D, ang, x: horizontal, y: vertical }) {
+      const angle = (r) =>
+        p.tilt * rad +
+        p.w * D * r +
+        r * r * (ang[0] + r * (ang[1] + r * ang[2]));
+      const position = (ab, r) => r * r * (ab[0] + r * ab[1]);
+      const velocity = (ab, r) => (r * (2 * ab[0] + 3 * r * ab[1])) / D;
+      function prescribe(r) {
+        th = angle(r);
+        c = Math.cos(th);
+        s = Math.sin(th);
+        W = p.w + (r * (2 * ang[0] + r * (3 * ang[1] + 4 * r * ang[2]))) / D;
+        X = position(horizontal, r);
+        Y = position(vertical, r);
+        const xx = velocity(horizontal, r),
+          yy = velocity(vertical, r);
+        U = c * xx + s * yy;
+        B = -s * xx + c * yy;
+      }
+      held = true;
+      t = -D;
+      prescribe(-1);
+      for (let i = 0; i < N; i++) {
+        u[i] = U - W * z[i];
+        v[i] = B + W * x[i];
+      }
+      while (t < -1e-10) {
+        if (record && t - last >= 0.009) {
+          moments();
+          save();
+          last = t;
+        }
+        const h = Math.min(-t, timeStep());
+        if (!(h > 0) || ++steps > 90000)
+          throw Error("Неустойчивый шаг разгона");
+        const turn = angle((t + h) / D) - th;
+        vmax = advance(h, turn);
+        t += h;
+        prescribe(t / D);
+      }
+      t = 0;
+      prescribe(0);
+      held = false;
+      moments();
+      const du = c * vx + s * vy - px / M,
+        dv = -s * vx + c * vy - pz / M;
+      U += du;
+      B += dv;
+      for (let i = 0; i < N; i++) {
+        u[i] += du;
+        v[i] += dv;
+      }
+      moments();
+      X = -c * cx + s * cz;
+      Y = p.h - s * cx - c * cz;
+      for (const f of frames) {
+        const dx = X + (c * du - s * dv) * f.t,
+          dy = Y + (s * du + c * dv) * f.t;
+        f.X += dx;
+        f.xc += dx;
+        f.Y += dy;
+        f.yc += dy;
+      }
+      last = -1;
+    }
+    if (p.drive) driveByHand(p.drive);
+    const releaseWater = wet ? zb + (cz * M) / m : null;
+    const releaseL = L;
+    driveSteps = steps;
+    const releaseEnergy = K / 2 + M * g * p.h;
+    let touchEnergy;
+    while (t < 5 + p.observation) {
+      if (!hit) {
+        const energy = K / 2 + M * g * (Y + s * cx + c * cz);
+        peakGain = Math.max(peakGain, energy - releaseEnergy);
+        angleDrift = Math.max(angleDrift, Math.abs(L - releaseL));
+        touchEnergy = energy;
+        flightSteps = steps - driveSteps;
+      }
+      const yBeforeCorrection = Y;
       detect();
+      if (hit && hit.t === t) {
+        // Независимый пересчёт по скоростям корпуса и частиц до первого удара.
+        const old = [cx, cz, px, pz, L, I, K];
+        moments();
+        angleDrift = Math.abs(L - releaseL);
+        touchEnergy = K / 2 + M * g * (yBeforeCorrection + s * cx + c * cz);
+        [cx, cz, px, pz, L, I, K] = old;
+      }
       if (hit) {
         if (Math.abs(wrap(th)) > Math.PI / 3) tippedOver = true;
         const failed = tippedOver || !hit.firstTouchOnBottomAfterOneTurn;
@@ -642,7 +786,7 @@ const Flip = (() => {
           win ||
           (!record && failed) ||
           (failed && t >= hit.t + 1.5) ||
-          t >= hit.t + 2.5
+          t >= hit.t + p.observation
         )
           break;
       }
@@ -658,7 +802,7 @@ const Flip = (() => {
             Y + s * cx + c * cz - p.h - vy * t + (g * t * t) / 2,
           ),
         );
-      let h = Math.min(dt, (0.65 * Math.min(dx, dz)) / (vmax + 0.01));
+      let h = timeStep();
       if (!hit && Y < 0.16) {
         let time = h;
         for (const o of vertices) {
@@ -668,7 +812,7 @@ const Flip = (() => {
         }
         h = Math.min(h, Math.max(1e-6, time));
       }
-      if (!Number.isFinite(h) || ++steps > 12000)
+      if (!Number.isFinite(h) || ++steps > 90000)
         throw Error("Неустойчивый шаг");
       vmax = advance(h);
       t += h;
@@ -680,12 +824,22 @@ const Flip = (() => {
       hit,
       win,
       outcome,
+      releaseL,
+      driveSteps,
+      flightSteps,
+      peakGain,
+      angleDrift,
+      releaseEnergy,
+      touchEnergy,
+      releaseWater,
       frames,
       waterJ,
       impulse,
       steps,
       drift,
       maxDiv,
+      totalSweeps,
+      pressureMisses,
       t,
       R,
       A,
@@ -699,15 +853,23 @@ const Flip = (() => {
       tippedOver,
     };
   }
+  // Четыре исходных азимута и четыре промежуточных в периоде пяти опор.
+  function azimuths(id) {
+    return Array.from(
+      { length: 8 },
+      (_, j) => (id * 43.07764 + 18 * (j % 4) + (j >= 4 ? 9 : 0)) % 72,
+    ).sort((a, b) => a - b);
+  }
   return {
+    azimuths,
     simulate,
+    relaxation,
     defaults,
     launch,
     fullGrams,
     emptyGrams,
     geometry,
     profile: nominal.profile,
-    sample,
     wrap,
     rad,
     zb: nominal.zb,

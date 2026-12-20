@@ -42,16 +42,17 @@ const OUTCOMES = {
   wrong_turns: "Число оборотов отличается от одного",
   not_on_bottom: "Первое касание корпусом или крышкой",
   tipped: "Бутылка опрокинулась",
-  unstable: "Посадка неустойчива",
+  unstable: "К концу расчёта исход не определён",
 };
 
-const initial = { ...Flip.launch, ...Flip.defaults, V: 135, w: 13.3 },
-  p = { ...initial };
+const p = { ...Flip.defaults };
 let run,
   playing = false,
   t = 0,
   last = null,
-  frameId = null;
+  frameId = null,
+  selected = 0,
+  start = 0;
 const defs = [
   {
     panel: "water",
@@ -142,12 +143,6 @@ const defs = [
     step: 0.05,
   },
 ];
-const volumes = [
-  ...new Set([
-    ...RESULTS.experiment.map((point) => point.ml),
-    RESULTS.extended.ml,
-  ]),
-];
 let pending;
 for (const { panel, key, label, min, max, step } of defs) {
   let d = document.createElement("div");
@@ -183,131 +178,169 @@ for (const { panel, key, label, min, max, step } of defs) {
       });
   }
 }
-for (const v of volumes) {
-  const button = document.createElement("button");
-  button.textContent = v + " мл";
-  button.id = "v" + v;
-  button.onclick = () => {
-    p.V = v;
-    update();
-  };
-  $("presets").append(button);
+
+const initial = {
+  ...Flip.launch,
+  ...Flip.defaults,
+  V: 135,
+  w: 13.3,
+  drive: null,
+};
+const fromVideo = () => $("mode").value === "video";
+const first = shots.findIndex((s) => s.ml === 135);
+function setMode() {
+  clearTimeout(pending);
+  $("recorded").hidden = !fromVideo();
+  $("manual").hidden = fromVideo();
+  Object.assign(p, initial);
+  if (fromVideo()) change(selected);
+  else update();
 }
-const displayMl = (v) => fmt(v, 1).replace(/,0$/, "");
-function runSimulation() {
-  p.V = Math.min(p.V, p.cap);
-  run = Flip.simulate(p.V, p);
-  t = 0;
-  pause();
+$("mode").onchange = setMode;
+function lines(obj) {
+  return Object.entries(obj)
+    .map(
+      ([k, v]) =>
+        '<div class="line"><span>' + k + "</span><b>" + v + "</b></div>",
+    )
+    .join("");
 }
-function describeOutcome(outcome) {
-  return OUTCOMES[outcome];
-}
-function renderTexts() {
-  $("waterMl").textContent = "Вода " + displayMl(p.V) + " мл";
-  $("airMl").textContent = "Воздух " + displayMl(p.cap - p.V) + " мл";
-  for (const { key } of defs)
-    for (const id of [key, key + "r"]) {
-      if (key === "V") $(id).max = p.cap;
-      $(id).value = p[key];
-    }
-  for (const v of volumes) $("v" + v).classList.toggle("active", p.V === v);
-  $("totalMass").textContent = fmt(p.mb * 1000 + p.V) + " г";
-  $("capacity").textContent = displayMl(p.cap) + " мл";
-  $("part").textContent = fmt((100 * p.V) / p.cap) + " %";
-  const h = run.hit;
-  const reason = describeOutcome(run.outcome);
-  $("out").className = run.outcome === "success" ? "green" : "orange";
-  $("out").textContent = "Итог · " + reason;
-  $("note").textContent =
-    "При касании отклонение " +
-    fmt(h.angle / Flip.rad) +
-    "°. Скорость вращения изменилась с " +
-    fmt(h.w) +
-    " до " +
-    fmt(h.after) +
-    " рад/с. Нормальный импульс стола на первом шаге " +
-    fmt(h.J, 3) +
-    " Н·с.";
-  $("mark").style.left = (100 * h.t) / run.t + "%";
+function change(index) {
+  selected = index;
+  const row = shots[index];
+  const options = shots.map((s, i) => [s, i]).filter(([s]) => s.ml === row.ml);
+  $("sample").replaceChildren(
+    ...options.map(
+      ([s, i]) => new Option(s.file + ".mp4 · " + fmt(s.time, 2) + " с", i),
+    ),
+  );
+  $("sample").value = index;
+  for (const v of [100, 135, 180])
+    $("v" + v).classList.toggle("active", v === row.ml);
+  $("orientation").replaceChildren(
+    ...Flip.azimuths(index + 1).map((a) => new Option(fmt(a) + "°", String(a))),
+  );
+  update();
 }
 function update() {
+  pause();
   clearTimeout(pending);
-  pending = 0;
-  runSimulation();
-  renderTexts();
-  redraw();
-  drawChart();
-}
-
-const volumesWord = (n) =>
-  n % 10 === 1 && n % 100 !== 11 ? "объёма" : "объёмов";
-
-function renderStepCheck() {
-  const { stepChecks, stepThrows } = RESULTS;
-  const table = $("steps");
-  table.caption.textContent =
-    "Доля успехов на одних и тех же " +
-    stepThrows +
-    " бросках. Оранжевым выделено изменение более 2 п. п. относительно столбца слева.";
-  const body = table.tBodies[0];
-  body.replaceChildren();
-  const largest = [0, 0];
-  for (const { ml, wins } of stepChecks) {
-    const row = body.insertRow();
-    const header = document.createElement("th");
-    header.scope = "row";
-    header.textContent = ml + " мл";
-    row.append(header);
-    wins.forEach((count, i) => {
-      const cell = row.insertCell();
-      cell.textContent = fmt((100 * count) / stepThrows, 2) + " %";
-      cell.title = count + " из " + stepThrows;
-      if (i === 0) return;
-      const change = (100 * Math.abs(count - wins[i - 1])) / stepThrows;
-      largest[i - 1] = Math.max(largest[i - 1], change);
-      if (change > 2) cell.classList.add("sensitive");
+  pending = null;
+  if (fromVideo()) {
+    const r = shots[selected];
+    Object.assign(p, r, {
+      V: r.ml,
+      az: +$("orientation").value,
+      drive: $("drive").checked ? r.drive : null,
     });
+  } else {
+    p.V = Math.min(p.V, p.cap);
+    for (const { key } of defs)
+      for (const id of [key, key + "r"]) {
+        if (key === "V") $(id).max = p.cap;
+        $(id).value = p[key];
+      }
+    for (const v of [100, 135, 180])
+      $("v" + v).classList.toggle("active", p.V === v);
   }
-  $("stepSummary").textContent =
-    "При переходе с 2 на 1 мс максимальное изменение составило " +
-    fmt(largest[0], 2) +
-    " п. п., с 1 на 0,5 мс — " +
-    fmt(largest[1], 2) +
-    " п. п.";
-  $("stepConclusion").textContent =
-    Math.max(...largest) > 2
-      ? "Критерий сходимости не выполнен. Количественный прогноз ненадёжен. Модель пока не объясняет, почему в опыте лучше всего показали себя 135 мл."
-      : "На этих объёмах оба изменения укладываются в 2 п. п. Согласие с опытом требует отдельной проверки.";
+  run = Flip.simulate(p.V, p);
+  t = start = run.frames[0].t;
+  $("part").textContent = fmt((p.V / p.cap) * 100) + " %";
+  $("waterMl").textContent = "Вода " + p.V + " мл";
+  $("airMl").textContent = "Воздух " + fmt(p.cap - p.V) + " мл";
+  $("duration").textContent = p.drive
+    ? "Вода движется в руке " + fmt(-start * 1000, 0) + " мс."
+    : "В начале полёта вода у дна.";
+  $("params").innerHTML = lines({
+    "Высота ЦМ": fmt(p.h * 100) + " см",
+    "Скорость ЦМ": fmt(p.v, 2) + " м/с",
+    "Угол скорости": fmt(p.a) + "°",
+    Наклон: fmt(p.tilt) + "°",
+    Вращение: fmt(p.w) + " рад/с",
+  });
+  const a = run.hit.th / Flip.rad;
+  $("contact").innerHTML = !fromVideo()
+    ? lines({ Угол: fmt(a) + "°", Время: fmt(run.hit.t, 3) + " с" })
+    : lines({
+        Видео: fmt(p.theta) + "° · " + fmt(p.flight, 3) + " с",
+        Расчёт: fmt(a) + "° · " + fmt(run.hit.t, 3) + " с",
+        "Ошибка угла": fmt(Math.abs(a - p.theta)) + "°",
+      });
+  $("accuracy").innerHTML = lines({
+    "Шаг в полёте": fmt((1000 * run.hit.t) / run.flightSteps, 3) + " мс",
+    "Шагов до удара": run.driveSteps + run.flightSteps,
+    "Шагов с превышением допуска давления": run.pressureMisses,
+  });
+  $("out").className = run.win ? "green" : "orange";
+  $("out").textContent = "Расчёт · " + OUTCOMES[run.outcome];
+  $("note").textContent =
+    "При выпуске центр воды в " +
+    fmt(run.releaseWater * 100, 2) +
+    " см от опор. Момент импульса относительно общего ЦМ " +
+    fmt(run.releaseL, 5) +
+    " кг·м²/с.";
+  $("mark").style.left = (100 * (run.hit.t - start)) / (run.t - start) + "%";
+  pause();
+  redraw();
 }
-function renderResults() {
-  renderStepCheck();
-  const { main, extended, checkedVolumes, experiment } = RESULTS;
-  const rate = ({ wins, throws }) => (100 * wins) / throws;
-  const percent = (point, digits = 2) => fmt(rate(point), digits) + " %";
-  const capacity = displayMl(Flip.defaults.cap);
-  $("peak").textContent =
-    `Максимум на сетке у ${displayMl(main.ml)} мл. Удачных посадок ${main.wins} из ${main.throws} бросков (${percent(main)}).`;
-  $("extended").textContent =
-    `При проверке ${checkedVolumes} ${volumesWord(checkedVolumes)} на ${extended.throws} бросках максимум дали ${displayMl(extended.ml)} мл (${percent(extended)}).`;
-  $("chart-sample").textContent =
-    `Кривая посчитана для вместимости ${capacity} мл: на каждый объём взяты одни и те же ${main.throws} бросков с условиями по последовательности Холтона.`;
-  const description = experiment
-    .map(
-      (point) =>
-        `${point.ml} мл — ${point.wins} из ${point.throws} (${percent(point, 1)}).`,
-    )
-    .join(" ");
-  $("chart-experiment").textContent = description;
-  $("chart").setAttribute(
-    "aria-label",
-    `Зелёная кривая показывает расчёт при шаге до 2 мс. ${$("peak").textContent} Итог шести серий. ${description}`,
-  );
-  $("emptyMass").textContent = fmt(Flip.emptyGrams) + " ± 0,1 г";
-  $("weighing").textContent =
-    `Полная бутылка весит ${fmt(Flip.fullGrams)} г. Вычитаем массу пустой и получаем ${capacity} г воды. В расчёте 1 г воды занимает 1 мл.`;
+function stats() {
+  const { experiment, scan, summary } = RESULTS;
+  const pct = (r) => (100 * r.wins) / r.throws;
+  const top = Math.ceil(Math.max(...[...scan, ...experiment].map(pct)) / 5) * 5;
+  for (const model of scan) {
+    const pair = document.createElement("div");
+    pair.className = "pair";
+    pair.innerHTML = "<strong>" + model.ml + " мл</strong>";
+    for (const r of [model, experiment.find((e) => e.ml === model.ml)]) {
+      pair.innerHTML +=
+        '<i style="--fraction:' +
+        (100 * pct(r)) / top +
+        '%"></i><span>' +
+        r.wins +
+        "/" +
+        r.throws +
+        " · " +
+        fmt(pct(r), 2) +
+        " %</span>";
+    }
+    $("bars").append(pair);
+    const tr = $("rates").insertRow();
+    tr.insertCell().textContent = model.ml + " мл";
+    for (const r of summary.filter((r) => r.ml === model.ml))
+      tr.insertCell().textContent = fmt(r.pct, 2) + " %";
+  }
+  const fine = summary.filter((r) => r.dt_ms === RESULTS.limit / 2);
+  $("summary").textContent =
+    "При переходе от 0,5 к 0,25 мс доля успехов изменилась максимум на " +
+    fmt(Math.max(...fine.map((r) => Math.abs(r.change_pp))), 2) +
+    " п. п. В " +
+    fine.reduce((n, r) => n + r.different, 0) +
+    " из " +
+    fine.reduce((n, r) => n + r.throws, 0) +
+    " расчётов изменился исход.";
 }
-
+for (const v of [100, 135, 180]) {
+  const b = document.createElement("button");
+  b.id = "v" + v;
+  b.textContent = v + " мл";
+  b.onclick = () => {
+    if (fromVideo()) change(shots.findIndex((s) => s.ml === v));
+    else {
+      p.V = v;
+      update();
+    }
+  };
+  $("presets").append(b);
+}
+$("sample").onchange = () => change(+$("sample").value);
+for (const k of ["orientation", "drive"]) $(k).onchange = update;
+function move(delta) {
+  let el = $("sample");
+  change(+el.options[(el.selectedIndex + delta + el.length) % el.length].value);
+}
+$("prev").onclick = () => move(-1);
+$("next").onclick = () => move(1);
+$("release").onclick = () => seek(0);
 function prepareCanvas(id) {
   const el = $(id),
     c = el.getContext("2d"),
@@ -346,7 +379,7 @@ function drawWater(f) {
   ctx.fillStyle = COLORS.air;
   ctx.fillRect(0, 0, cw, ch);
   ctx.fillStyle = COLORS.water;
-  if (!fill || fill === 1 || f.t === 0) {
+  if (!fill || fill === 1 || f.t === start) {
     ctx.fillRect(0, ch * (1 - fill), cw, ch * fill);
     return;
   }
@@ -540,7 +573,7 @@ function drawBottle(f, { c, X, Y, sc }) {
 function drawMetrics(f) {
   const dt = t - run.hit.t;
   $("clock").textContent = fmt(t, 3) + " / " + fmt(run.t, 3) + " с";
-  $("time").value = (10000 * t) / run.t;
+  $("time").value = (10000 * (t - start)) / (run.t - start);
   $("elapsed").textContent =
     (dt < -0.00001 ? "До касания " : "После касания ") +
     fmt(Math.abs(dt), 3) +
@@ -557,60 +590,30 @@ function drawMetrics(f) {
 function redraw() {
   const f = state(t);
   const view = sceneView(f);
-  drawGrid(view);
-  drawTrajectory(view);
+  if (t < 0) {
+    const at = state(0);
+    const x = view.X(at.X),
+      y = view.Y(at.Y);
+    view.X = (u) => x + (u - f.X) * view.sc;
+    view.Y = (u) => y - (u - f.Y) * view.sc;
+    view.c.fillStyle = COLORS.bright;
+    view.c.textAlign = "center";
+    view.c.fillText(
+      "Разгон · до выпуска " + fmt(-t * 1000, 0) + " мс",
+      view.W / 2,
+      22,
+    );
+  } else {
+    drawGrid(view);
+    drawTrajectory(view);
+  }
   drawBottle(f, view);
   drawSection(f);
   describeWater(f);
   drawMetrics(f);
 }
-function drawChart() {
-  const maxPct = Math.max(
-    ...SCAN.map(([, pct]) => pct),
-    ...RESULTS.experiment.map(({ wins, throws }) => (100 * wins) / throws),
-  );
-  const scaleMax = Math.max(16, 4 * Math.ceil((maxPct + 1) / 4));
-  const { c, W, H } = prepareCanvas("chart"),
-    x = (v) => 35 + (v / Flip.defaults.cap) * (W - 72),
-    y = (r) => H - 28 - (r * (H - 51)) / scaleMax;
-  c.fillStyle = COLORS.muted;
-  c.textAlign = "center";
-  for (let j = 0; j <= scaleMax; j += 4) {
-    drawLine(c, 33, y(j), W - 25, y(j), COLORS.chartGrid);
-    c.fillText(j + "%", 14, y(j) + 4);
-  }
-  for (let j = 0; j <= 500; j += W < 400 ? 200 : 100)
-    c.fillText(j, x(j), H - 8);
-  c.fillText("мл", W - 10, H - 8);
-  for (let i = 1; i < SCAN.length; i++) {
-    const [v0, y0] = SCAN[i - 1],
-      [v1, y1] = SCAN[i];
-    drawLine(c, x(v0), y(y0), x(v1), y(y1), COLORS.teal, 2);
-  }
-  for (const [ml, pct] of SCAN) {
-    c.beginPath();
-    c.arc(x(ml), y(pct), 2.1, 0, 2 * Math.PI);
-    c.fillStyle = COLORS.teal;
-    c.fill();
-  }
-  if (p.V <= Flip.defaults.cap) {
-    drawLine(c, x(p.V), y(scaleMax), x(p.V), y(0), COLORS.cursor, 1.5);
-    c.fillStyle = COLORS.rust;
-    c.fillText(displayMl(p.V) + " мл", x(p.V), 13);
-  }
-  for (const { ml: v, wins, throws } of RESULTS.experiment) {
-    const pct = (100 * wins) / throws;
-    c.beginPath();
-    c.arc(x(v), y(pct), 4.8, 0, 2 * Math.PI);
-    c.fillStyle = COLORS.rust;
-    c.fill();
-    c.strokeStyle = COLORS.paper;
-    c.lineWidth = 1.5;
-    c.stroke();
-  }
-}
 function seek(v) {
-  t = Math.max(0, Math.min(run.t, v));
+  t = Math.max(start, Math.min(run.t, v));
   pause();
   redraw();
 }
@@ -624,7 +627,7 @@ function pause() {
   last = null;
   playing = false;
   $("play").textContent =
-    t === 0 ? "Бросок" : t >= run.t ? "Повторить" : "Продолжить";
+    t === start ? "Бросок" : t >= run.t ? "Повторить" : "Продолжить";
 }
 function frame(now) {
   if (!playing) return;
@@ -638,7 +641,7 @@ function frame(now) {
 }
 $("play").onclick = () => {
   if (playing) return pause();
-  if (t >= run.t - 1e-8) t = 0;
+  if (t >= run.t - 1e-8) t = start;
   last = null;
   playing = true;
   $("play").textContent = "Пауза";
@@ -646,19 +649,18 @@ $("play").onclick = () => {
   frameId = requestAnimationFrame(frame);
 };
 $("time").oninput = () => {
-  t = run.t * ($("time").value / 10000);
+  t = start + (run.t - start) * ($("time").value / 10000);
   pause();
   redraw();
 };
 $("markers").onchange = () => drawSection(state(t));
 $("reset").onclick = () => {
   $("markers").checked = false;
-  Object.assign(p, initial);
-  update();
+  $("mode").value = "video";
+  selected = first;
+  $("drive").checked = true;
+  setMode();
 };
-window.onresize = () => {
-  redraw();
-  drawChart();
-};
-renderResults();
-update();
+window.onresize = redraw;
+stats();
+change(first);
