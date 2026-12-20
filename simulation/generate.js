@@ -90,7 +90,18 @@ function formatPoint({ ml, wins, throws }) {
 }
 
 // При file:// браузер может запретить fetch. Обычный script работает и без сервера.
-function writeChart(scan, extended, points) {
+function writeChart(scan, extended, points, checks) {
+  const steps = [2, 1, 0.5];
+  const volumes = [...new Set(checks.map((r) => r.ml))];
+  const series = volumes.map((ml) => {
+    const wins = steps.map((dt) => {
+      const match = checks.filter((r) => r.ml === ml && r.dt_ms === dt);
+      if (match.length !== 1 || match[0].throws !== checks[0].throws)
+        throw Error("Проверьте серии для " + ml + " мл в convergence.csv");
+      return match[0].wins;
+    });
+    return "    { ml: " + ml + ", wins: [" + wins.join(", ") + "] },";
+  });
   const lines = [
     "// Создано командой node scan.js --data. Исправляйте исходные таблицы.",
     "const SCAN = [",
@@ -101,6 +112,10 @@ function writeChart(scan, extended, points) {
     `  main: ${formatPoint(peak(scan))},`,
     `  extended: ${formatPoint(peak(extended))},`,
     `  checkedVolumes: ${extended.length},`,
+    "  stepThrows: " + checks[0].throws + ",",
+    "  stepChecks: [",
+    ...series,
+    "  ],",
     "  experiment: [",
     ...points.map((point) => `    ${formatPoint(point)},`),
     "  ],",
@@ -117,5 +132,5 @@ module.exports = function generateData(readRows) {
   );
   const points = readExperiment();
   updateTheory(scan);
-  writeChart(scan, extended, points);
+  writeChart(scan, extended, points, readRows("convergence.csv"));
 };

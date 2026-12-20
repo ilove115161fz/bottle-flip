@@ -148,7 +148,7 @@
       <!-- График расчёта и эксперимента -->
       <section class="card bottom">
         <div>
-          <h2>Доля удачных посадок</h2>
+          <h2>Доля удачных посадок при шаге до 2 мс</h2>
           <canvas
             id="chart"
             role="img"
@@ -158,9 +158,9 @@
         <div>
           <h2>Что показывает график</h2>
           <p id="chart-model">
-            <b>Зелёная кривая — расчёт.</b> <span id="peak"></span>
-            <span id="extended"></span> Поэтому оптимум с точностью до
-            миллилитра модель назвать не позволяет.
+            <b>Зелёная кривая показывает расчёт.</b> <span id="peak"></span>
+            <span id="extended"></span> Положение максимума зависит от шага
+            времени.
           </p>
           <p>
             <b class="orange">Точки — итог шести серий.</b>
@@ -171,6 +171,34 @@
             <span id="chart-sample"></span> Ползунки меняют только один бросок,
             его объём отмечен вертикальной линией.
             <a href="scan.csv">Таблица CSV</a>
+          </p>
+        </div>
+      </section>
+
+      <section class="card bottom">
+        <div>
+          <h2>Чувствительность к шагу времени</h2>
+          <table id="steps">
+            <caption class="small"></caption>
+            <thead>
+              <tr>
+                <th scope="col">Вода</th>
+                <th scope="col">2 мс</th>
+                <th scope="col">1 мс</th>
+                <th scope="col">0,5 мс</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div>
+          <h2>Можно ли определить оптимум?</h2>
+          <p id="stepSummary"></p>
+          <p id="stepConclusion"></p>
+          <p class="small">
+            Указан предельный шаг. При быстром движении воды и перед касанием
+            расчёт автоматически уменьшает его.
+            <a href="convergence.csv">Результаты проверки CSV</a>
           </p>
         </div>
       </section>

@@ -15,7 +15,7 @@ const columns = [
 const file = (name) => path.join(__dirname, name);
 
 // Для сканирования и контрольных серий действуют одни и те же правила подсчёта.
-function countThrows(ml, throws, options) {
+function countThrows(ml, throws, options, offset = 0) {
   const stats = {
     ml,
     throws,
@@ -25,7 +25,7 @@ function countThrows(ml, throws, options) {
     steps: 0,
   };
   const mean = { ...Flip.launch, ...options.mean };
-  for (let i = 1; i <= throws; i++) {
+  for (let i = offset + 1; i <= offset + throws; i++) {
     const shot = Flip.sample(i, mean, options.scale);
     const result = Flip.simulate(ml, shot, options, false);
     if (result.win) {

@@ -59,6 +59,15 @@ const RESULTS = {
   main: { ml: 175, wins: 56, throws: 384 },
   extended: { ml: 170, wins: 141, throws: 1024 },
   checkedVolumes: 17,
+  stepThrows: 1024,
+  stepChecks: [
+    { ml: 100, wins: [0, 0, 0] },
+    { ml: 135, wins: [26, 6, 0] },
+    { ml: 170, wins: [141, 66, 24] },
+    { ml: 175, wins: [126, 89, 90] },
+    { ml: 180, wins: [70, 56, 44] },
+    { ml: 205, wins: [140, 95, 97] },
+  ],
   experiment: [
     { ml: 100, wins: 13, throws: 250 },
     { ml: 135, wins: 47, throws: 250 },

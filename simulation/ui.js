@@ -243,7 +243,45 @@ function update() {
 const volumesWord = (n) =>
   n % 10 === 1 && n % 100 !== 11 ? "объёма" : "объёмов";
 
+function renderStepCheck() {
+  const { stepChecks, stepThrows } = RESULTS;
+  const table = $("steps");
+  table.caption.textContent =
+    "Доля успехов на одних и тех же " +
+    stepThrows +
+    " бросках. Оранжевым выделено изменение более 2 п. п. относительно столбца слева.";
+  const body = table.tBodies[0];
+  body.replaceChildren();
+  const largest = [0, 0];
+  for (const { ml, wins } of stepChecks) {
+    const row = body.insertRow();
+    const header = document.createElement("th");
+    header.scope = "row";
+    header.textContent = ml + " мл";
+    row.append(header);
+    wins.forEach((count, i) => {
+      const cell = row.insertCell();
+      cell.textContent = fmt((100 * count) / stepThrows, 2) + " %";
+      cell.title = count + " из " + stepThrows;
+      if (i === 0) return;
+      const change = (100 * Math.abs(count - wins[i - 1])) / stepThrows;
+      largest[i - 1] = Math.max(largest[i - 1], change);
+      if (change > 2) cell.classList.add("sensitive");
+    });
+  }
+  $("stepSummary").textContent =
+    "При переходе с 2 на 1 мс максимальное изменение составило " +
+    fmt(largest[0], 2) +
+    " п. п., с 1 на 0,5 мс — " +
+    fmt(largest[1], 2) +
+    " п. п.";
+  $("stepConclusion").textContent =
+    Math.max(...largest) > 2
+      ? "Критерий сходимости не выполнен. Количественный прогноз ненадёжен. Модель пока не объясняет, почему в опыте лучше всего показали себя 135 мл."
+      : "На этих объёмах оба изменения укладываются в 2 п. п. Согласие с опытом требует отдельной проверки.";
+}
 function renderResults() {
+  renderStepCheck();
   const { main, extended, checkedVolumes, experiment } = RESULTS;
   const rate = ({ wins, throws }) => (100 * wins) / throws;
   const percent = (point, digits = 2) => fmt(rate(point), digits) + " %";
@@ -253,7 +291,7 @@ function renderResults() {
   $("extended").textContent =
     `При проверке ${checkedVolumes} ${volumesWord(checkedVolumes)} на ${extended.throws} бросках максимум дали ${displayMl(extended.ml)} мл (${percent(extended)}).`;
   $("chart-sample").textContent =
-    `Кривая посчитана для вместимости ${capacity} мл: на каждый объём взяты одни и те же ${main.throws} бросков со случайным разбросом условий.`;
+    `Кривая посчитана для вместимости ${capacity} мл: на каждый объём взяты одни и те же ${main.throws} бросков с условиями по последовательности Холтона.`;
   const description = experiment
     .map(
       (point) =>
@@ -263,7 +301,7 @@ function renderResults() {
   $("chart-experiment").textContent = description;
   $("chart").setAttribute(
     "aria-label",
-    `Зелёная кривая показывает расчёт. ${$("peak").textContent} Итог шести серий. ${description}`,
+    `Зелёная кривая показывает расчёт при шаге до 2 мс. ${$("peak").textContent} Итог шести серий. ${description}`,
   );
   $("emptyMass").textContent = fmt(Flip.emptyGrams) + " ± 0,1 г";
   $("weighing").textContent =

@@ -353,6 +353,33 @@ summary {
   height: 185px;
 }
 
+#steps {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  font-size: clamp(12px, 2vw, 15px);
+}
+#steps caption {
+  padding-bottom: 8px;
+  text-align: left;
+}
+#steps th,
+#steps td {
+  padding: 6px 4px;
+  border-bottom: 1px solid var(--divider);
+  text-align: right;
+}
+#steps th:first-child {
+  text-align: left;
+}
+#steps thead {
+  background: var(--mist);
+}
+#steps .sensitive {
+  color: var(--rust);
+  font-weight: bold;
+}
+
 /* ---------- Узкие экраны ---------- */
 @media (max-width: 870px) {
   .layout,

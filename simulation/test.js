@@ -32,3 +32,37 @@ const lower = last.mx.filter(
 );
 assert(lower.length > 0.98 * last.mx.length);
 console.log("Проверки полёта, посадки и стекания воды пройдены.");
+
+// Повторные серии при основном шаге должны воспроизвести обе исходные таблицы.
+const { readRows } = require("./tables.js");
+const scan = readRows("scan.csv");
+const extended = readRows("validation.csv").filter(
+  (r) => r.scenario === "extended",
+);
+const checks = readRows("convergence.csv");
+const volumes = [100, 135, 170, 175, 180, 205];
+assert.equal(checks.length, volumes.length * 3);
+for (const ml of volumes) {
+  const series = checks.filter((r) => r.ml === ml);
+  assert.deepEqual(
+    series.map((r) => r.dt_ms),
+    [2, 1, 0.5],
+  );
+  for (const r of series) {
+    assert.equal(r.throws, 1024);
+    assert.equal(r.pct, Number(((100 * r.wins) / r.throws).toFixed(4)));
+    assert(r.wins_384 <= r.wins && r.wins <= r.bottom_after_one_turn);
+  }
+  const base = series.find((r) => r.dt_ms === defaults.dt * 1000);
+  const reference = extended.find((r) => r.ml === ml);
+  for (const key of [
+    "throws",
+    "wins",
+    "bottom_after_one_turn",
+    "steps",
+    "first_win",
+  ])
+    assert.equal(base[key], reference[key]);
+  assert.equal(base.wins_384, scan.find((r) => r.ml === ml).wins);
+}
+console.log("Серии проверки шага согласуются с основными таблицами.");
